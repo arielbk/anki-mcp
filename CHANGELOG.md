@@ -8,6 +8,24 @@ release for the `vX.Y.Z` tag: the Publish workflow ships it to npm and the MCP r
 
 ## [Unreleased]
 
+### Added
+
+- `manage_decks` `set_display_order`: set a deck's new card gather order, new card sort order,
+  review order, and new/review and interday learning mixes by name (e.g. `newGatherOrder:
+"random_notes"`). Like `set_limits`, a preset shared with other decks is cloned for the
+  deck first; the reply lists each change as old → new.
+- `get_analytics` `collection_stats` adds `shownToday`: the new/learning/review counts Anki's
+  deck list shows today after daily limits, per top-level deck (or per direct subdeck when
+  `deckName` is set).
+
+### Changed
+
+- `manage_decks` `get_config` returns a readable summary: which decks share the preset, daily
+  limits, steps, leeches, burying, maximum interval, desired retention and display order with
+  named values instead of numeric codes. FSRS parameters and the raw JSON need `raw: true`.
+- `collection_stats` `forecastDue` reports the overdue backlog as `overdue` instead of adding
+  it to today's count.
+
 ## [1.2.0] - 2026-11-28
 
 ### Added

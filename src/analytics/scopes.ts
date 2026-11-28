@@ -97,9 +97,11 @@ export async function collectionStats(
     mature: `is:review -is:learn -is:suspended prop:ivl>=21`,
     suspended: 'is:suspended',
   };
-  const forecastQueries = Array.from({ length: days }, (_, i) =>
-    i === 0 ? '-is:suspended prop:due<=0' : `-is:suspended prop:due=${i}`
-  );
+  // Overdue first, then one query per day from today.
+  const forecastQueries = [
+    '-is:suspended prop:due<0',
+    ...Array.from({ length: days }, (_, i) => `-is:suspended prop:due=${i}`),
+  ];
   const [allDecks, todayCount, ...found] = await runMulti(client, [
     { action: 'deckNames' },
     { action: 'getNumCardsReviewedToday' },
@@ -110,10 +112,10 @@ export async function collectionStats(
   if (deckName) assertDeckExists(decks, deckName);
 
   const [newIds, learnIds, youngIds, matureIds, suspendedIds] = found.slice(0, 5).map(ids);
-  const forecastCounts = found.slice(5).map((r) => ids(r).length);
+  const [overdue = 0, ...forecastCounts] = found.slice(5).map((r) => ids(r).length);
   const reviewCardIds = [...(youngIds ?? []), ...(matureIds ?? [])];
 
-  const [revlog, intervalsResult] = await Promise.all([
+  const [revlog, intervalsResult, shownToday] = await Promise.all([
     fetchRevlog(client, {
       allDecks: decks,
       scopeDecks: decksInScope(decks, deckName),
@@ -129,6 +131,7 @@ export async function collectionStats(
         params: { cards, complete: false },
       }))
     ),
+    dueAfterLimits(client, todayDecks(decks, deckName), !deckName),
   ]);
   const { rolloverHour, rolloverInferred } = revlog;
   const today = dayKey(now, rolloverHour);
@@ -162,11 +165,68 @@ export async function collectionStats(
       ...correctByCardType(window),
     },
     forecastDue: {
-      note: 'review cards due per day; the first day includes overdue cards',
+      note: 'review and interday-learning cards due per day, before daily limits; overdue (due before today) is not included in today',
+      overdue,
       ...forecast,
     },
+    shownToday,
     intervals: intervalStats(intervalsResult.flatMap(ids)),
   });
+}
+
+/**
+ * Decks for the "shown today" breakdown: the top-level decks, or the scope
+ * deck and its direct subdecks.
+ */
+export function todayDecks(allDecks: string[], deckName: string | undefined): string[] {
+  if (!deckName) return allDecks.filter((d) => !d.includes('::'));
+  const depth = deckName.split('::').length;
+  return allDecks.filter(
+    (d) => d === deckName || (d.startsWith(`${deckName}::`) && d.split('::').length === depth + 1)
+  );
+}
+
+interface DeckDueCounts {
+  deck_id: number;
+  new_count: number;
+  learn_count: number;
+  review_count: number;
+}
+
+/**
+ * What Anki's deck list shows today (after daily limits) per deck, from
+ * getDeckStats. Decks with nothing to show are counted, not listed. A parent
+ * deck's counts include its subdecks, so subdeck rows are a breakdown, not
+ * extra cards. The deck names must exist: getDeckStats creates unknown ones.
+ */
+async function dueAfterLimits(client: AnalyticsClient, decks: string[], withTotal: boolean) {
+  if (decks.length === 0) return {};
+  const [idsByName, stats] = (await runMulti(client, [
+    { action: 'deckNamesAndIds' },
+    { action: 'getDeckStats', params: { decks } },
+  ])) as [Record<string, number> | null, Record<string, DeckDueCounts> | null];
+  const byId = new Map(Object.values(stats ?? {}).map((s) => [s.deck_id, s]));
+  const rows: Record<string, { new: number; learning: number; review: number }> = {};
+  const total = { new: 0, learning: 0, review: 0 };
+  let nothingDue = 0;
+  for (const deck of decks) {
+    const s = byId.get(idsByName?.[deck] ?? -1);
+    if (!s) continue;
+    total.new += s.new_count;
+    total.learning += s.learn_count;
+    total.review += s.review_count;
+    if (s.new_count + s.learn_count + s.review_count === 0) {
+      nothingDue++;
+      continue;
+    }
+    rows[deck] = { new: s.new_count, learning: s.learn_count, review: s.review_count };
+  }
+  return {
+    note: 'what Anki shows in the deck list today, after daily limits (a parent includes its subdecks)',
+    ...(withTotal ? { total } : {}),
+    decks: rows,
+    ...(nothingDue ? { decksWithNothingDue: nothingDue } : {}),
+  };
 }
 
 // ---------------------------------------------------------------------------
