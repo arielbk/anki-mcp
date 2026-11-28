@@ -1,7 +1,7 @@
 import { InputError } from './errors.js';
 import type { YankiConnect } from 'yanki-connect';
 
-type DeckConfig = Awaited<ReturnType<YankiConnect['deck']['getDeckConfig']>>;
+export type DeckConfig = Awaited<ReturnType<YankiConnect['deck']['getDeckConfig']>>;
 
 /** The subset of YankiConnect used for per-deck limits, so tests can stub it. */
 export interface DeckLimitsClient {
@@ -52,24 +52,73 @@ function configIdOf(item: unknown): number | undefined {
   return undefined;
 }
 
+/** Names of the decks whose options preset is `configId` (one multi request). */
+export async function decksUsingConfig(
+  client: DeckLimitsClient,
+  configId: number
+): Promise<string[]> {
+  const decks = await client.deck.deckNames();
+  if (decks.length === 0) return [];
+  const results = await client.miscellaneous.multi({
+    actions: decks.map((deck) => ({ action: 'getDeckConfig' as const, params: { deck } })),
+  });
+  return decks.filter((_, i) => configIdOf(results[i]) === configId);
+}
+
 /** Number of decks whose options preset is `configId` (one multi request). */
 export async function countDecksUsingConfig(
   client: DeckLimitsClient,
   configId: number
 ): Promise<number> {
-  const decks = await client.deck.deckNames();
-  if (decks.length === 0) return 0;
-  const results = await client.miscellaneous.multi({
-    actions: decks.map((deck) => ({ action: 'getDeckConfig' as const, params: { deck } })),
+  return (await decksUsingConfig(client, configId)).length;
+}
+
+export interface OwnPreset {
+  /** The preset the deck used before the call. */
+  previous: DeckConfig;
+  /** The preset the deck uses now; only this deck uses it, so it is safe to change. */
+  config: DeckConfig;
+  /** True when `config` is a fresh clone of the shared `previous`. */
+  cloned: boolean;
+}
+
+/**
+ * Returns a preset that only `deckName` uses, so it can be changed without
+ * touching other decks: if any other deck shares the deck's preset (or it is
+ * the built-in Default preset), the preset is cloned under the deck's name and
+ * the clone is assigned to the deck. Otherwise the deck's own preset is
+ * returned unchanged.
+ */
+export async function ensureOwnPreset(
+  client: DeckLimitsClient,
+  deckName: string
+): Promise<OwnPreset> {
+  // AnkiConnect returns `false` for an unknown deck, despite the typings.
+  const current = (await client.deck.getDeckConfig({ deck: deckName })) as DeckConfig | false;
+  if (current === false) {
+    throw new InputError(`deck "${deckName}" was not found`);
+  }
+  // Preset 1 is Anki's built-in Default and is always treated as shared.
+  const shared = current.id === 1 || (await countDecksUsingConfig(client, current.id)) > 1;
+  if (!shared) return { previous: current, config: current, cloned: false };
+
+  const newId = await client.deck.cloneDeckConfigId({
+    cloneFrom: current.id,
+    name: ownPresetName(deckName),
   });
-  return results.filter((item) => configIdOf(item) === configId).length;
+  if (newId === false) throw new Error(`couldn't clone preset "${current.name}"`);
+  await client.deck.setDeckConfigId({ configId: newId, decks: [deckName] });
+  const config = await client.deck.getDeckConfig({ deck: deckName });
+  if (config.id !== newId) {
+    throw new Error(`cloned preset ${newId} but deck "${deckName}" still uses ${config.id}`);
+  }
+  return { previous: current, config, cloned: true };
 }
 
 /**
  * Sets daily limits for one deck without touching presets shared with other
- * decks: if any other deck uses the same preset (or it is the built-in
- * Default preset), the preset is cloned, the clone is assigned to the deck,
- * and only the clone is changed.
+ * decks (see ensureOwnPreset): only the deck's own preset, or a clone made
+ * for it, is changed.
  */
 export async function setDeckLimits(
   client: DeckLimitsClient,
@@ -79,27 +128,7 @@ export async function setDeckLimits(
   if (limits.newPerDay === undefined && limits.reviewsPerDay === undefined) {
     throw new InputError('set at least one of newPerDay or reviewsPerDay');
   }
-  // AnkiConnect returns `false` for an unknown deck, despite the typings.
-  const current = (await client.deck.getDeckConfig({ deck: deckName })) as DeckConfig | false;
-  if (current === false) {
-    throw new InputError(`deck "${deckName}" was not found`);
-  }
-
-  let config = current;
-  let cloned = false;
-  const ownName = ownPresetName(deckName);
-  // Preset 1 is Anki's built-in Default and is always treated as shared.
-  const shared = current.id === 1 || (await countDecksUsingConfig(client, current.id)) > 1;
-  if (shared) {
-    const newId = await client.deck.cloneDeckConfigId({ cloneFrom: current.id, name: ownName });
-    if (newId === false) throw new Error(`couldn't clone preset "${current.name}"`);
-    await client.deck.setDeckConfigId({ configId: newId, decks: [deckName] });
-    config = await client.deck.getDeckConfig({ deck: deckName });
-    if (config.id !== newId) {
-      throw new Error(`cloned preset ${newId} but deck "${deckName}" still uses ${config.id}`);
-    }
-    cloned = true;
-  }
+  const { previous: current, config, cloned } = await ensureOwnPreset(client, deckName);
 
   const updated: DeckConfig = {
     ...config,

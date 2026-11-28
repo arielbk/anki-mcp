@@ -232,6 +232,8 @@ interface Fake {
   byDay?: Array<[string, number]>;
   /** Card ID -> current deck, for getDecks. */
   deckOf?: Record<number, string>;
+  /** Deck -> [new, learn, review] after limits, for getDeckStats. */
+  dueCounts?: Record<string, [number, number, number]>;
 }
 
 function fakeClient(fake: Fake) {
@@ -254,6 +256,24 @@ function fakeClient(fake: Fake) {
           return fake.config ?? false;
         case 'getIntervals':
           return params.cards.map(() => 10);
+        case 'deckNamesAndIds':
+          return Object.fromEntries(fake.decks.map((d, i) => [d, i + 1]));
+        case 'getDeckStats': {
+          const out: Record<string, unknown> = {};
+          for (const d of params.decks) {
+            const id = fake.decks.indexOf(d) + 1;
+            const [n, l, r] = fake.dueCounts?.[d] ?? [0, 0, 0];
+            out[String(id)] = {
+              deck_id: id,
+              name: d.split('::').pop(),
+              new_count: n,
+              learn_count: l,
+              review_count: r,
+              total_in_deck: 0,
+            };
+          }
+          return out;
+        }
         case 'getDecks': {
           const out: Record<string, number[]> = {};
           for (const id of params.cards) (out[fake.deckOf?.[id] ?? 'Lang'] ??= []).push(id);
@@ -293,11 +313,13 @@ describe('scopes', () => {
       if (q.endsWith(' is:new -is:suspended')) return [11, 12];
       if (q.includes('prop:ivl>=21')) return [3];
       if (q.includes('prop:ivl<21')) return [1, 2];
-      if (q.includes('prop:due<=0')) return [2];
+      if (q.includes('prop:due<0')) return [4, 5, 6];
+      if (q.includes('prop:due=0')) return [2];
       if (q.includes('prop:due=1')) return [1, 3];
       return [];
     };
-    const { client } = fakeClient(fake);
+    fake.dueCounts = { Lang: [5, 1, 20], 'Lang::Verbs': [5, 0, 0] };
+    const { client, calls } = fakeClient(fake);
     const text = await collectionStats(client, { deckName: 'Lang', days: 3, now: NOW });
     expect(text).not.toContain('\n');
     const out = JSON.parse(text);
@@ -313,7 +335,20 @@ describe('scopes', () => {
     expect(out.cardCounts).toMatchObject({ new: 2, young: 2, mature: 1, total: 5 });
     expect(out.correctByCardType.windowDays).toBe(30);
     expect(out.correctByCardType.mature).toEqual({ reviews: 1, again: 1, correctPct: 0 });
-    expect(out.forecastDue).toMatchObject({ '2026-11-28': 1, '2026-11-29': 2, '2026-11-30': 0 });
+    // Overdue backlog is split out of today.
+    expect(out.forecastDue).toMatchObject({
+      overdue: 3,
+      '2026-11-28': 1,
+      '2026-11-29': 2,
+      '2026-11-30': 0,
+    });
+    // The scope deck and its direct subdecks, after limits; no total for one deck.
+    expect(out.shownToday.decks).toEqual({
+      Lang: { new: 5, learning: 1, review: 20 },
+      'Lang::Verbs': { new: 5, learning: 0, review: 0 },
+    });
+    expect(out.shownToday.total).toBeUndefined();
+    expect(calls).toContain('getDeckStats');
     expect(out.intervals).toEqual({ averageDays: 10, longestDays: 10 });
   });
 
@@ -393,6 +428,22 @@ describe('scopes', () => {
     ]);
     // 3 rounds plus the filtered-deck check, which runs alongside the revlog.
     expect(multi).toHaveBeenCalledTimes(5);
+  });
+
+  it('collection_stats lists top-level decks shown today with a total', async () => {
+    const fake = baseFake();
+    fake.dueCounts = { Lang: [20, 2, 392], Other: [0, 0, 0] };
+    const { client, multi } = fakeClient(fake);
+    const out = JSON.parse(await collectionStats(client, { days: 1, now: NOW }));
+    expect(out.shownToday).toMatchObject({
+      total: { new: 20, learning: 2, review: 392 },
+      decks: { Lang: { new: 20, learning: 2, review: 392 } },
+      decksWithNothingDue: 1,
+    });
+    const asked = multi.mock.calls
+      .flatMap(([{ actions }]) => actions)
+      .find((a) => a.action === 'getDeckStats');
+    expect(asked?.params.decks).toEqual(['Lang', 'Other']);
   });
 
   it('counts buried learning cards as learning so totals add up', async () => {

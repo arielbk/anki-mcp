@@ -319,6 +319,26 @@ Decks usually share an options preset (e.g. "Default"), so changing it changes e
 
 If the deck uses a shared preset, it is cloned into a new preset named after the deck, assigned to that deck only, and then changed. Other decks are not affected.
 
+#### Options and display order
+
+`get_config` returns a readable summary of the deck's preset: which other decks share it, daily limits, learning/relearning steps, leech handling, sibling burying, maximum interval, FSRS desired retention, and the display order with named values. Pass `raw: true` for the full preset JSON (FSRS parameters included).
+
+`set_display_order` changes the order cards are shown in, with the same shared-preset safety as `set_limits` (it reports each change as old → new and whether a preset was cloned). Give `deckName` plus any of:
+
+| Parameter             | Values                                                                                                                                                                                                                                                                                  |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `newGatherOrder`      | `deck`, `deck_then_random_notes`, `ascending_position`, `descending_position`, `random_notes`, `random_cards`                                                                                                                                                                           |
+| `newSortOrder`        | `card_type_then_gathered`, `gathered`, `card_type_then_random`, `random_note_then_card_type`, `random`                                                                                                                                                                                  |
+| `reviewOrder`         | `due_date_then_random`, `due_date_then_deck`, `deck_then_due_date`, `ascending_intervals`, `descending_intervals`, `ascending_ease`, `descending_ease`, `ascending_retrievability`, `descending_retrievability`, `relative_overdueness`, `random`, `order_added`, `reverse_order_added` |
+| `newReviewMix`        | `mix_with_reviews`, `after_reviews`, `before_reviews`                                                                                                                                                                                                                                   |
+| `interdayLearningMix` | `mix_with_reviews`, `after_reviews`, `before_reviews`                                                                                                                                                                                                                                   |
+
+```json
+{ "operation": "set_display_order", "deckName": "Interview prep", "newGatherOrder": "random_notes" }
+```
+
+Anki uses the display order of the deck you click to study, not its subdecks'.
+
 ### 📊 **Get Analytics** (`get_analytics`)
 
 Study statistics aggregated by the server into compact JSON or one line per row (never Anki's HTML stats page). `deckName` includes subdecks; where it is optional, omitting it covers the whole collection.
@@ -326,7 +346,7 @@ Study statistics aggregated by the server into compact JSON or one line per row 
 | Scope              | Parameters                                       | Returns                                                                                                                                                                                                                                |
 | ------------------ | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `deck_overview`    | `deckName`, `days` (30), `limit` (10)            | Counts (new/learning/review/suspended, seen vs unseen), the preset's new/day and reviews/day limits, the date the unseen cards run out at the new/day limit, reviews, correct % and retention over the window, top tags by Again count |
-| `collection_stats` | `deckName?`, `days` (forecast, 14)               | Studied today, card counts (new/learning/young/mature/suspended), correct % by card type over 30 days, due forecast per day, average/longest interval                                                                                  |
+| `collection_stats` | `deckName?`, `days` (forecast, 14)               | Studied today, card counts (new/learning/young/mature/suspended), correct % by card type over 30 days, due forecast (overdue split out), what Anki shows today per deck after limits, average/longest interval                         |
 | `reviews_by_day`   | `deckName?`, `days` (30) or `since` (YYYY-MM-DD) | `2026-11-28: 91` lines including zero days, plus a total                                                                                                                                                                               |
 | `trouble_cards`    | `deckName?`, `days` (7), `limit` (10)            | Cards answered Again in the window grouped by tag, and the worst cards (front text, again count, lapses)                                                                                                                               |
 | `deck_stats`       | `deckName`                                       | Anki's deck counts                                                                                                                                                                                                                     |

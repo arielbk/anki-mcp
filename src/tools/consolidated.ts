@@ -17,6 +17,15 @@ import {
   type NoteInput,
 } from '../utils/batch.js';
 import { formatDeckLimits, setDeckLimits } from '../utils/deckLimits.js';
+import {
+  NEW_GATHER_ORDER_NAMES,
+  NEW_SORT_ORDER_NAMES,
+  REVIEW_MIX_NAMES,
+  REVIEW_ORDER_NAMES,
+  formatDisplayOrder,
+  getConfigText,
+  setDisplayOrder,
+} from '../utils/deckOptions.js';
 import { getDeckStatsText } from '../utils/deckStats.js';
 import { InputError, errorMessage, explainWriteFailure } from '../utils/errors.js';
 import {
@@ -668,6 +677,7 @@ export function registerConsolidatedTools(server: McpServer) {
             'get_config',
             'set_config',
             'set_limits',
+            'set_display_order',
           ])
           .describe('Which operation to run; see the tool description for required parameters'),
 
@@ -675,7 +685,7 @@ export function registerConsolidatedTools(server: McpServer) {
           .string()
           .optional()
           .describe(
-            'create/set_limits/get_stats/get_config: deck name; use "Parent::Child" for subdecks'
+            'create/set_limits/set_display_order/get_stats/get_config: deck name; use "Parent::Child" for subdecks'
           ),
         deckNames: z
           .array(z.string())
@@ -711,6 +721,31 @@ export function registerConsolidatedTools(server: McpServer) {
           .number()
           .optional()
           .describe('set_config: ID of an existing options preset (see get_config)'),
+
+        raw: z
+          .boolean()
+          .optional()
+          .describe('get_config: true returns the full preset JSON instead of the summary'),
+        newGatherOrder: z
+          .enum(NEW_GATHER_ORDER_NAMES)
+          .optional()
+          .describe('set_display_order: which new cards are gathered for today'),
+        newSortOrder: z
+          .enum(NEW_SORT_ORDER_NAMES)
+          .optional()
+          .describe('set_display_order: how gathered new cards are ordered'),
+        reviewOrder: z
+          .enum(REVIEW_ORDER_NAMES)
+          .optional()
+          .describe('set_display_order: order of review cards'),
+        newReviewMix: z
+          .enum(REVIEW_MIX_NAMES)
+          .optional()
+          .describe('set_display_order: when new cards show relative to reviews'),
+        interdayLearningMix: z
+          .enum(REVIEW_MIX_NAMES)
+          .optional()
+          .describe('set_display_order: when interday learning cards show relative to reviews'),
       }),
     },
     async ({
@@ -723,6 +758,8 @@ export function registerConsolidatedTools(server: McpServer) {
       cardIds,
       targetDeck,
       configId,
+      raw,
+      ...displayOrder
     }) => {
       const isWrite = !['list', 'get_stats', 'get_config'].includes(operation);
       try {
@@ -829,15 +866,16 @@ export function registerConsolidatedTools(server: McpServer) {
             if (!deckName) {
               throw new InputError('get_config requires deckName');
             }
-            const config = await ankiClient.deck.getDeckConfig({ deck: deckName });
-            return {
-              content: [
-                {
-                  type: 'text',
-                  text: `Config for "${deckName}":\n${JSON.stringify(config, null, 2)}`,
-                },
-              ],
-            };
+            const text = await getConfigText(ankiClient, deckName, raw);
+            return { content: [{ type: 'text', text }] };
+          }
+
+          case 'set_display_order': {
+            if (!deckName) {
+              throw new InputError('set_display_order requires deckName');
+            }
+            const result = await setDisplayOrder(ankiClient, deckName, displayOrder);
+            return { content: [{ type: 'text', text: formatDisplayOrder(deckName, result) }] };
           }
 
           case 'set_config': {
