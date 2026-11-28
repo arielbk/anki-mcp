@@ -26,10 +26,12 @@ release for the `vX.Y.Z` tag: the Publish workflow ships it to npm and the MCP r
 - `manage_decks` `rename` (`deckName` → `newName`). Subdecks follow, cards keep their
   scheduling, and each deck keeps its options preset (a preset named after the old deck is
   renamed with it). It refuses to merge into an existing deck that has cards, and deletes the
-  old decks only once they are empty. Anki's "studied today" counters start fresh for the
+  old decks only once they are empty; if it stops partway, the error lists what was already
+  created and moved, and the old deck is left in place. Anki's "studied today" counters start fresh for the
   renamed deck, and deck descriptions are not copied.
 - `manage_decks` `delete` takes `requireEmpty: true`, which refuses (and deletes nothing) if
-  any of the decks has cards.
+  any of the decks has cards. Cards in filtered decks don't count: deleting a filtered deck
+  returns them to their home decks, and the report says so.
 
 ### Changed
 
@@ -39,6 +41,8 @@ release for the `vX.Y.Z` tag: the Publish workflow ships it to npm and the MCP r
 - `collection_stats` `forecastDue` reports the overdue backlog as `overdue` instead of adding
   it to today's count.
 - `delete` reports how many cards each deck held, and names decks that weren't found.
+- `dryRun: true` on an operation that doesn't support it (e.g. `manage_flashcards` `delete`)
+  is rejected with an error instead of being ignored, so a "dry run" never writes.
 - `manage_flashcards` and `manage_decks` descriptions point to `study_session` for
   suspend/unsuspend.
 

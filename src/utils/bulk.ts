@@ -127,3 +127,20 @@ export async function cardsByDeck(client: CardDecksClient, cardIds: number[]): P
     .map(([deck, n]) => `${JSON.stringify(deck)} ${n}`);
   return `from: ${parts.join(', ')}`;
 }
+
+/**
+ * Rejects dryRun on an operation that doesn't support it, so a "dry run"
+ * never silently writes for real.
+ */
+export function assertDryRunSupported(
+  tool: string,
+  operation: string,
+  dryRun: boolean | undefined,
+  supported: readonly string[]
+): void {
+  if (dryRun && !supported.includes(operation)) {
+    throw new InputError(
+      `${tool} ${operation} doesn't support dryRun (only ${supported.join(', ')} do); nothing was done. Call it again without dryRun.`
+    );
+  }
+}

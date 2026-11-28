@@ -1,19 +1,24 @@
 /**
- * Builders for Anki search terms. Inside a quoted search term, `\` and `"`
- * must be escaped, and `*` / `_` are wildcards unless escaped, so a deck
- * named "a_b*" only matches itself.
+ * Builders for Anki search terms.
+ *
+ * Deck searches use deck IDs (`did:`), not names: `deck:"..."` can't be
+ * escaped for every name. `deck:filtered` means "cards in any filtered deck"
+ * and `deck:current` the deck selected in Anki, quoted or not, so a deck
+ * literally named "filtered" or "current" can't be searched by name.
  */
 
-export function escapeSearchValue(value: string): string {
-  return value.replace(/[\\"*_]/g, (c) => `\\${c}`);
+/** Matches cards in exactly these decks (no subdecks). Never matches anything for []. */
+export function deckIdSearch(deckIds: number[]): string {
+  if (deckIds.length === 0) return 'did:0';
+  return `did:${deckIds.join(',')}`;
 }
 
-/** Matches cards in the deck AND its subdecks (Anki's `deck:` semantics). */
-export function deckSearch(deckName: string): string {
-  return `"deck:${escapeSearchValue(deckName)}"`;
-}
+const lower = (s: string) => s.toLowerCase();
 
-/** Matches cards in the deck itself, excluding its subdecks. */
-export function exactDeckSearch(deckName: string): string {
-  return `${deckSearch(deckName)} -"deck:${escapeSearchValue(deckName)}::*"`;
+/** The IDs of `deckName` and all its subdecks (Anki's `deck:` semantics). */
+export function subtreeDeckIds(idsByName: Record<string, number>, deckName: string): number[] {
+  const root = lower(deckName);
+  return Object.entries(idsByName)
+    .filter(([name]) => lower(name) === root || lower(name).startsWith(`${root}::`))
+    .map(([, id]) => id);
 }

@@ -309,7 +309,7 @@ Run interactive quiz sessions, manage card scheduling, and track which cards nee
 { "operation": "suspend", "query": "deck:\"Hrvatski\"", "dryRun": true }
 ```
 
-The same `query` / `dryRun` options work for `manage_decks` `move_cards` (which also reports the source decks) and `manage_flashcards` `add_tags` / `remove_tags`.
+The same `query` / `dryRun` options work for `manage_decks` `move_cards` (which also reports the source decks) and `manage_flashcards` `add_tags` / `remove_tags`. Other operations reject `dryRun` rather than ignore it.
 
 ### 📚 **Manage Decks** (`manage_decks`)
 
@@ -317,7 +317,7 @@ Create and organize decks, move cards around, and configure deck settings.
 
 `rename` takes `deckName` and `newName`. AnkiConnect has no rename, so the server creates the new deck (and subdecks), gives each the old deck's options preset, moves the cards (scheduling is kept) and deletes the old decks once they are empty. It refuses to merge into an existing deck that has cards. Anki's "studied today" counters start fresh for the new deck.
 
-`delete` reports how many cards each deck held. Pass `requireEmpty: true` to refuse if any of the decks still has cards.
+`delete` reports how many cards each deck held (a filtered deck's cards go back to their home decks, and are reported that way). Pass `requireEmpty: true` to refuse if any of the decks still has cards that would be deleted.
 
 `get_stats` takes `deckName` or `deckNames` (an array) and returns one line per deck with the total card count and today's new, learning and review due counts. Unknown deck names are reported, not created.
 

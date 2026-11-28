@@ -16,7 +16,7 @@ import {
   runBatch,
   type NoteInput,
 } from '../utils/batch.js';
-import { cardsByDeck, runBulk } from '../utils/bulk.js';
+import { assertDryRunSupported, cardsByDeck, runBulk } from '../utils/bulk.js';
 import { formatDeckLimits, setDeckLimits } from '../utils/deckLimits.js';
 import {
   NEW_GATHER_ORDER_NAMES,
@@ -157,7 +157,7 @@ export function registerConsolidatedTools(server: McpServer) {
           .boolean()
           .optional()
           .describe(
-            'create_batch: validate every note and report problems without writing anything. add_tags/remove_tags: report how many notes match (and sample IDs) without changing them'
+            'create_batch: validate every note and report problems without writing anything. add_tags/remove_tags: report how many notes match (and sample IDs) without changing them. Rejected for other operations'
           ),
         chunkSize: z
           .number()
@@ -262,8 +262,11 @@ export function registerConsolidatedTools(server: McpServer) {
       },
       ctx
     ) => {
-      const isWrite = !['find', 'get_info'].includes(operation) && !dryRun;
+      const dryRunOps = ['create_batch', 'add_tags', 'remove_tags'];
+      const isWrite =
+        !['find', 'get_info'].includes(operation) && !(dryRun && dryRunOps.includes(operation));
       try {
+        assertDryRunSupported('manage_flashcards', operation, dryRun, dryRunOps);
         switch (operation) {
           case 'create': {
             if (!deckName || !modelName || !fields) {
@@ -510,7 +513,7 @@ export function registerConsolidatedTools(server: McpServer) {
           .boolean()
           .optional()
           .describe(
-            'suspend/unsuspend/forget/relearn: report how many cards match (and sample IDs) without changing anything'
+            'suspend/unsuspend/forget/relearn: report how many cards match (and sample IDs) without changing anything. Rejected for other operations'
           ),
 
         answers: z
@@ -525,7 +528,10 @@ export function registerConsolidatedTools(server: McpServer) {
       }),
     },
     async ({ operation, query, cardIds, answers, dryRun }) => {
-      const isWrite = !['find_due', 'check_status'].includes(operation) && !dryRun;
+      const dryRunOps = ['suspend', 'unsuspend', 'forget', 'relearn'];
+      const isWrite =
+        !['find_due', 'check_status'].includes(operation) &&
+        !(dryRun && dryRunOps.includes(operation));
       const bulk = (apply: (cards: number[]) => Promise<unknown>, done: string) =>
         runBulk({
           op: operation,
@@ -539,6 +545,7 @@ export function registerConsolidatedTools(server: McpServer) {
           done,
         }).then((text) => ({ content: [{ type: 'text' as const, text }] }));
       try {
+        assertDryRunSupported('study_session', operation, dryRun, dryRunOps);
         switch (operation) {
           case 'find_due': {
             if (!query) {
@@ -712,7 +719,7 @@ export function registerConsolidatedTools(server: McpServer) {
           .boolean()
           .optional()
           .describe(
-            'move_cards: report how many cards match, from which decks, without moving them'
+            'move_cards only: report how many cards match, from which decks, without moving them. Rejected for other operations'
           ),
         targetDeck: z
           .string()
@@ -767,8 +774,11 @@ export function registerConsolidatedTools(server: McpServer) {
       raw,
       ...displayOrder
     }) => {
-      const isWrite = !['list', 'get_stats', 'get_config'].includes(operation) && !dryRun;
+      const isWrite =
+        !['list', 'get_stats', 'get_config'].includes(operation) &&
+        !(dryRun && operation === 'move_cards');
       try {
+        assertDryRunSupported('manage_decks', operation, dryRun, ['move_cards']);
         switch (operation) {
           case 'create': {
             if (!deckName) {

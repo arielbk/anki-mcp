@@ -9,46 +9,56 @@ import { getDeckStatsText, type DeckStatsClient } from '../src/utils/deckStats.j
 
 type Config = Awaited<ReturnType<DeckOpsClient['deck']['getDeckConfig']>>;
 
-const unescape = (s: string) => s.replace(/\\(.)/g, '$1');
-
 /**
- * In-memory collection that understands the two search shapes deckOps
- * generates: "deck:X" (deck + subdecks) and "deck:X" -"deck:X::*" (exact).
- * Never talks to a real Anki.
+ * In-memory collection that understands the search deckOps generates
+ * ("did:1,2"). Deck names are case-insensitive like Anki's, `normalise`
+ * mimics Anki rewriting a name on createDeck, and setDeckConfigId returns
+ * false for unknown names like AnkiConnect. Never talks to a real Anki.
  */
 function fakeAnki(init: {
   decks: Record<string, number>; // deck -> config ID
   cards: Record<number, string>; // card ID -> deck
   configs: Array<{ id: number; name: string; dyn?: boolean }>;
+  /** Card ID -> home deck, for cards sitting in a filtered deck. */
+  homes?: Record<number, string>;
+  normalise?: (name: string) => string;
 }) {
   const decks = new Map(Object.entries(init.decks));
+  let nextId = 100;
+  const deckIds = new Map([...decks.keys()].map((d) => [d, nextId++]));
   const cards = new Map(Object.entries(init.cards).map(([id, d]) => [Number(id), d]));
+  const homes = new Map(Object.entries(init.homes ?? {}).map(([id, d]) => [Number(id), d]));
   const configs = new Map(init.configs.map((c) => [c.id, c as unknown as Config]));
+  const isDyn = (deck: string) =>
+    Boolean((configs.get(decks.get(deck) ?? -1) as { dyn?: boolean } | undefined)?.dyn);
   const inTree = (deck: string, root: string) =>
     deck.toLowerCase() === root.toLowerCase() ||
     deck.toLowerCase().startsWith(`${root.toLowerCase()}::`);
+  const existing = (name: string) =>
+    [...decks.keys()].find((d) => d.toLowerCase() === name.toLowerCase());
   const findCards = vi.fn(async ({ query }: { query: string }) => {
-    const m = /^"deck:((?:\\.|[^"\\])*)"( -"deck:(?:\\.|[^"\\])*::\*")?$/.exec(query);
+    const m = /^did:(\d+(?:,\d+)*)$/.exec(query);
     if (!m) throw new Error(`fake can't parse ${query}`);
-    const root = unescape(m[1]!);
-    const exact = Boolean(m[2]);
+    const wanted = new Set(m[1]!.split(',').map(Number));
     return [...cards.entries()]
-      .filter(([, d]) => (exact ? d.toLowerCase() === root.toLowerCase() : inTree(d, root)))
+      .filter(([, d]) => wanted.has(deckIds.get(d) ?? -1))
       .map(([id]) => id);
   });
   const client = {
     card: { findCards },
     deck: {
       deckNames: vi.fn(async () => [...decks.keys()]),
+      deckNamesAndIds: vi.fn(async () => Object.fromEntries(deckIds)),
       createDeck: vi.fn(async ({ deck }: { deck: string }) => {
-        const parts = deck.split('::');
+        const parts = (init.normalise ?? ((n: string) => n))(deck).split('::');
         for (let i = 1; i <= parts.length; i++) {
           const name = parts.slice(0, i).join('::');
-          if (![...decks.keys()].some((d) => d.toLowerCase() === name.toLowerCase())) {
+          if (existing(name) === undefined) {
             decks.set(name, 1);
+            deckIds.set(name, nextId++);
           }
         }
-        return 1;
+        return deckIds.get(existing(parts.join('::'))!)!;
       }),
       changeDeck: vi.fn(async ({ cards: ids, deck }: { cards: number[]; deck: string }) => {
         ids.forEach((id) => cards.set(id, deck));
@@ -56,10 +66,18 @@ function fakeAnki(init: {
       }),
       deleteDecks: vi.fn(async ({ decks: names }: { decks: string[] }) => {
         for (const name of names) {
-          for (const d of [...decks.keys()]) {
-            if (inTree(d, name) && d !== 'Default') decks.delete(d);
+          const tree = [...decks.keys()].filter((d) => inTree(d, name));
+          // Anki empties filtered decks first: their cards go back home.
+          for (const [id, d] of [...cards.entries()]) {
+            if (tree.includes(d) && isDyn(d)) cards.set(id, homes.get(id)!);
           }
-          for (const [id, d] of [...cards.entries()]) if (inTree(d, name)) cards.delete(id);
+          for (const d of tree) {
+            if (d !== 'Default') {
+              decks.delete(d);
+              deckIds.delete(d);
+            }
+          }
+          for (const [id, d] of [...cards.entries()]) if (tree.includes(d)) cards.delete(id);
         }
         return null;
       }),
@@ -69,6 +87,7 @@ function fakeAnki(init: {
       }),
       setDeckConfigId: vi.fn(
         async ({ configId, decks: names }: { configId: number; decks: string[] }) => {
+          if (names.some((d) => !decks.has(d))) return false;
           names.forEach((d) => decks.set(d, configId));
           return true;
         }
@@ -85,7 +104,7 @@ function fakeAnki(init: {
       ),
     },
   } satisfies DeckOpsClient;
-  return { client, decks, cards, configs };
+  return { client, decks, deckIds, cards, configs };
 }
 
 describe('planRename', () => {
@@ -156,10 +175,73 @@ describe('renameDeck', () => {
     expect(text).toContain('renamed to "Engineering"');
     expect(text).toContain('Old deck(s) deleted');
     expect(text).toMatch(/studied today/);
-    // Subdeck names with wildcards were escaped.
-    expect(client.card.findCards).toHaveBeenCalledWith({
-      query: '"deck:Interview prep::SQL\\_\\*" -"deck:Interview prep::SQL\\_\\*::*"',
+    // Cards are found by deck ID, never by (escaped) name.
+    expect(client.card.findCards.mock.calls.every(([{ query }]) => query.startsWith('did:'))).toBe(
+      true
+    );
+  });
+
+  it('renames decks literally named "filtered" and "current"', async () => {
+    const { client, decks, cards } = fakeAnki({
+      decks: { Default: 1, filtered: 1, 'filtered::current': 1, Other: 1 },
+      cards: { 1: 'filtered', 2: 'filtered::current', 3: 'Other' },
+      configs: [{ id: 1, name: 'Default' }],
     });
+    const text = await renameDeck(client, 'filtered', 'Renamed');
+    expect([...decks.keys()].sort()).toEqual(['Default', 'Other', 'Renamed', 'Renamed::current']);
+    expect(cards.get(1)).toBe('Renamed');
+    expect(cards.get(2)).toBe('Renamed::current');
+    expect(cards.get(3)).toBe('Other');
+    expect(text).toContain('moved 2 card(s) across 2 deck(s)');
+    expect(text).toContain('Old deck(s) deleted');
+  });
+
+  it('uses the name Anki actually stored when it normalises the new name', async () => {
+    const { client, decks, cards } = fakeAnki({
+      decks: { Default: 1, Old: 50 },
+      cards: { 1: 'Old' },
+      configs: [
+        { id: 1, name: 'Default' },
+        { id: 50, name: 'Shared' },
+      ],
+      normalise: (n) => n.normalize('NFC'),
+    });
+    const text = await renameDeck(client, 'Old', 'Cafe\u0301');
+    expect(client.deck.setDeckConfigId).toHaveBeenCalledWith({ configId: 50, decks: ['Café'] });
+    expect(decks.get('Café')).toBe(50);
+    expect(cards.get(1)).toBe('Café');
+    expect(text).toContain('→ "Café"');
+  });
+
+  it('stops before moving cards if Anki does not apply the preset, and says so', async () => {
+    const { client, decks, cards } = collection();
+    client.deck.setDeckConfigId.mockResolvedValue(false);
+    const error = await renameDeck(client, 'Interview prep', 'Engineering').catch((e) => e);
+    expect(error.message).toMatch(
+      /didn't apply preset "Interview prep" \(ID: 50\) to "Engineering"/
+    );
+    expect(error.message).toContain('Already done: created "Engineering", "Engineering::SQL_*"');
+    expect(error.message).toContain('moved no cards');
+    expect(error.message).toContain('old deck "Interview prep" was left in place');
+    expect(client.deck.changeDeck).not.toHaveBeenCalled();
+    expect(client.deck.deleteDecks).not.toHaveBeenCalled();
+    expect(decks.has('Interview prep')).toBe(true);
+    expect(cards.get(1)).toBe('Interview prep');
+  });
+
+  it('reports what was already moved when a move fails partway', async () => {
+    const { client, decks } = collection();
+    const real = client.deck.changeDeck.getMockImplementation()!;
+    client.deck.changeDeck
+      .mockImplementationOnce(real)
+      .mockRejectedValueOnce(new Error('collection is locked'));
+    const error = await renameDeck(client, 'Interview prep', 'Engineering').catch((e) => e);
+    expect(error.message).toMatch(/^rename stopped partway: collection is locked\./);
+    expect(error.message).toContain('moved 2 cards "Interview prep" → "Engineering"');
+    expect(error.message).toContain('old deck "Interview prep" was left in place');
+    expect(error.cause).toBeInstanceOf(Error);
+    expect(client.deck.deleteDecks).not.toHaveBeenCalled();
+    expect(decks.has('Interview prep::SQL_*')).toBe(true);
   });
 
   it('refuses to merge into an existing deck that has cards, before writing', async () => {
@@ -217,6 +299,51 @@ describe('deleteDecksReport', () => {
     expect(decks.has('Empty')).toBe(false);
   });
 
+  it('counts a deck literally named "filtered" by ID, so requireEmpty protects it', async () => {
+    const { client, decks } = fakeAnki({
+      decks: { Default: 1, filtered: 1, current: 1 },
+      cards: { 1: 'filtered', 2: 'filtered', 3: 'current' },
+      configs: [{ id: 1, name: 'Default' }],
+    });
+    await expect(deleteDecksReport(client, ['filtered', 'current'], true)).rejects.toThrow(
+      /"filtered" \(2 cards\), "current" \(1 card\)/
+    );
+    expect(decks.has('filtered')).toBe(true);
+    expect(await deleteDecksReport(client, ['filtered'])).toBe('✓ Deleted "filtered" (2 cards)');
+  });
+
+  it('reports cards of a filtered deck as returned home, and requireEmpty allows it', async () => {
+    const { client, cards } = fakeAnki({
+      decks: { Default: 1, Home: 1, Cram: 9 },
+      cards: { 1: 'Cram', 2: 'Cram', 3: 'Home' },
+      homes: { 1: 'Home', 2: 'Home' },
+      configs: [
+        { id: 1, name: 'Default' },
+        { id: 9, name: 'Cram', dyn: true },
+      ],
+    });
+    expect(await deleteDecksReport(client, ['Cram'], true)).toBe(
+      '✓ Deleted "Cram" (filtered deck; 2 cards returned to their home decks)'
+    );
+    expect([...cards.values()]).toEqual(['Home', 'Home', 'Home']);
+  });
+
+  it('separates deleted cards from those returned home by a filtered subdeck', async () => {
+    const { client } = fakeAnki({
+      decks: { Default: 1, Home: 1, A: 1, 'A::Cram': 9 },
+      cards: { 1: 'A', 2: 'A::Cram' },
+      homes: { 2: 'Home' },
+      configs: [
+        { id: 1, name: 'Default' },
+        { id: 9, name: 'Cram', dyn: true },
+      ],
+    });
+    await expect(deleteDecksReport(client, ['A'], true)).rejects.toThrow(/"A" \(1 card/);
+    expect(await deleteDecksReport(client, ['A'])).toBe(
+      '✓ Deleted "A" (1 card, incl. 1 subdeck(s); 1 card returned to their home decks from filtered decks)'
+    );
+  });
+
   it('explains that Anki keeps the Default deck', async () => {
     const { client } = collection();
     expect(await deleteDecksReport(client, ['Default'])).toMatch(
@@ -249,6 +376,6 @@ describe('getDeckStatsText', () => {
     expect(text).toContain('Spanish: 40 total | new 5, learning 1, review 9');
     expect(text).toContain('Not found: "Nope"');
     expect(text).not.toContain('"Default"');
-    expect(client.card.findCards).toHaveBeenCalledWith({ query: '"deck:Default"' });
+    expect(client.card.findCards).toHaveBeenCalledWith({ query: 'did:1' });
   });
 });

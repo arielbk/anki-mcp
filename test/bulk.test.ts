@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import { cardsByDeck, chunked, runBulk, type BulkOptions } from '../src/utils/bulk.js';
-import { deckSearch, exactDeckSearch, escapeSearchValue } from '../src/utils/search.js';
+import {
+  assertDryRunSupported,
+  cardsByDeck,
+  chunked,
+  runBulk,
+  type BulkOptions,
+} from '../src/utils/bulk.js';
+import { InputError } from '../src/utils/errors.js';
+import { deckIdSearch, subtreeDeckIds } from '../src/utils/search.js';
 
 const range = (n: number, start = 1) => Array.from({ length: n }, (_, i) => start + i);
 
@@ -94,9 +101,39 @@ describe('cardsByDeck', () => {
 });
 
 describe('search terms', () => {
-  it('escapes quotes, backslashes and wildcards in deck names', () => {
-    expect(escapeSearchValue('a_b*c"d\\e')).toBe('a\\_b\\*c\\"d\\\\e');
-    expect(deckSearch('My deck_1')).toBe('"deck:My deck\\_1"');
-    expect(exactDeckSearch('A*')).toBe('"deck:A\\*" -"deck:A\\*::*"');
+  it('searches decks by ID, so special names like "filtered" and "current" are safe', () => {
+    expect(deckIdSearch([5])).toBe('did:5');
+    expect(deckIdSearch([5, 7])).toBe('did:5,7');
+    expect(deckIdSearch([])).toBe('did:0');
+  });
+
+  it('collects a deck and its subdecks, case-insensitively, without prefix look-alikes', () => {
+    const ids = { filtered: 1, 'filtered::Sub': 2, 'Filtered::Other': 3, filteredX: 4, current: 5 };
+    expect(subtreeDeckIds(ids, 'filtered')).toEqual([1, 2, 3]);
+    expect(subtreeDeckIds(ids, 'current')).toEqual([5]);
+  });
+});
+
+describe('assertDryRunSupported', () => {
+  it('rejects dryRun on operations that would ignore it, and allows supported ones', () => {
+    expect(() => assertDryRunSupported('manage_decks', 'delete', true, ['move_cards'])).toThrow(
+      InputError
+    );
+    expect(() => assertDryRunSupported('manage_decks', 'delete', true, ['move_cards'])).toThrow(
+      /manage_decks delete doesn't support dryRun \(only move_cards do\); nothing was done/
+    );
+    expect(() =>
+      assertDryRunSupported('manage_decks', 'move_cards', true, ['move_cards'])
+    ).not.toThrow();
+    expect(() =>
+      assertDryRunSupported('manage_decks', 'delete', false, ['move_cards'])
+    ).not.toThrow();
+    expect(() =>
+      assertDryRunSupported('manage_flashcards', 'create_batch', true, [
+        'create_batch',
+        'add_tags',
+        'remove_tags',
+      ])
+    ).not.toThrow();
   });
 });
