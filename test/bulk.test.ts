@@ -120,7 +120,7 @@ describe('assertDryRunSupported', () => {
       InputError
     );
     expect(() => assertDryRunSupported('manage_decks', 'delete', true, ['move_cards'])).toThrow(
-      /manage_decks delete doesn't support dryRun \(only move_cards do\); nothing was done/
+      /manage_decks delete doesn't support dryRun \(supported by: move_cards\); nothing was done/
     );
     expect(() =>
       assertDryRunSupported('manage_decks', 'move_cards', true, ['move_cards'])

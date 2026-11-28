@@ -140,7 +140,7 @@ export function assertDryRunSupported(
 ): void {
   if (dryRun && !supported.includes(operation)) {
     throw new InputError(
-      `${tool} ${operation} doesn't support dryRun (only ${supported.join(', ')} do); nothing was done. Call it again without dryRun.`
+      `${tool} ${operation} doesn't support dryRun (supported by: ${supported.join(', ')}); nothing was done. Call it again without dryRun.`
     );
   }
 }
