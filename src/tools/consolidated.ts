@@ -16,6 +16,7 @@ import {
   runBatch,
   type NoteInput,
 } from '../utils/batch.js';
+import { cardsByDeck, runBulk } from '../utils/bulk.js';
 import { formatDeckLimits, setDeckLimits } from '../utils/deckLimits.js';
 import {
   NEW_GATHER_ORDER_NAMES,
@@ -26,6 +27,7 @@ import {
   getConfigText,
   setDisplayOrder,
 } from '../utils/deckOptions.js';
+import { deleteDecksReport, renameDeck } from '../utils/deckOps.js';
 import { getDeckStatsText } from '../utils/deckStats.js';
 import { InputError, errorMessage, explainWriteFailure } from '../utils/errors.js';
 import {
@@ -155,7 +157,7 @@ export function registerConsolidatedTools(server: McpServer) {
           .boolean()
           .optional()
           .describe(
-            'create_batch: validate every note and report problems without writing anything'
+            'create_batch: validate every note and report problems without writing anything. add_tags/remove_tags: report how many notes match (and sample IDs) without changing them'
           ),
         chunkSize: z
           .number()
@@ -182,14 +184,16 @@ export function registerConsolidatedTools(server: McpServer) {
         noteIds: z
           .array(z.number())
           .optional()
-          .describe('delete/add_tags/remove_tags: note IDs to act on'),
+          .describe(
+            'delete/add_tags/remove_tags: note IDs to act on (add_tags/remove_tags: or use query)'
+          ),
 
         // find
         query: z
           .string()
           .optional()
           .describe(
-            'find: Anki search query, e.g. \'deck:"Spanish" tag:verbs\', "is:new", "rated:2:1" (answered Again in the last 2 days), "prop:ivl>=21"'
+            'find (and add_tags/remove_tags instead of noteIds): Anki search query, e.g. \'deck:"Spanish" tag:verbs\', "is:new", "rated:2:1" (answered Again in the last 2 days), "prop:ivl>=21"'
           ),
         include: z
           .array(z.enum(INCLUDE_KEYS))
@@ -425,34 +429,30 @@ export function registerConsolidatedTools(server: McpServer) {
             };
           }
 
-          case 'add_tags': {
-            if (!noteIds || !tags) {
-              throw new InputError('add_tags requires noteIds and tags');
-            }
-            await ankiClient.note.addTags({ notes: noteIds, tags: tags.join(' ') });
-            return {
-              content: [
-                {
-                  type: 'text',
-                  text: `✓ Added tags [${tags.join(', ')}] to ${noteIds.length} flashcard(s)`,
-                },
-              ],
-            };
-          }
-
+          case 'add_tags':
           case 'remove_tags': {
-            if (!noteIds || !tags) {
-              throw new InputError('remove_tags requires noteIds and tags');
+            if (!tags || tags.length === 0) {
+              throw new InputError(`${operation} requires tags plus noteIds or query`);
             }
-            await ankiClient.note.removeTags({ notes: noteIds, tags: tags.join(' ') });
-            return {
-              content: [
-                {
-                  type: 'text',
-                  text: `✓ Removed tags [${tags.join(', ')}] from ${noteIds.length} flashcard(s)`,
-                },
-              ],
-            };
+            const adding = operation === 'add_tags';
+            const tagText = tags.join(' ');
+            const text = await runBulk({
+              op: operation,
+              kind: 'note',
+              idsParam: 'noteIds',
+              ids: noteIds,
+              query,
+              dryRun,
+              find: (q) => ankiClient.note.findNotes({ query: q }),
+              apply: (notes) =>
+                adding
+                  ? ankiClient.note.addTags({ notes, tags: tagText })
+                  : ankiClient.note.removeTags({ notes, tags: tagText }),
+              done: adding
+                ? `Added tags [${tags.join(', ')}] to`
+                : `Removed tags [${tags.join(', ')}] from`,
+            });
+            return { content: [{ type: 'text', text }] };
           }
 
           case 'clear_empty': {
@@ -495,12 +495,23 @@ export function registerConsolidatedTools(server: McpServer) {
         query: z
           .string()
           .optional()
-          .describe('find_due: Anki search query, e.g. "deck:Spanish" or "tag:verbs"'),
+          .describe(
+            'find_due (required), or suspend/unsuspend/forget/relearn instead of cardIds: Anki search query, e.g. \'deck:"Spanish"\' or "tag:verbs is:due". The server finds the cards, so thousands of cards work in one call'
+          ),
 
         cardIds: z
           .array(z.number())
           .optional()
-          .describe('check_status/suspend/unsuspend/forget/relearn: card IDs (not note IDs)'),
+          .describe(
+            'check_status (required), or suspend/unsuspend/forget/relearn instead of query: card IDs (not note IDs)'
+          ),
+
+        dryRun: z
+          .boolean()
+          .optional()
+          .describe(
+            'suspend/unsuspend/forget/relearn: report how many cards match (and sample IDs) without changing anything'
+          ),
 
         answers: z
           .array(
@@ -513,8 +524,20 @@ export function registerConsolidatedTools(server: McpServer) {
           .describe('answer: one entry per reviewed card'),
       }),
     },
-    async ({ operation, query, cardIds, answers }) => {
-      const isWrite = !['find_due', 'check_status'].includes(operation);
+    async ({ operation, query, cardIds, answers, dryRun }) => {
+      const isWrite = !['find_due', 'check_status'].includes(operation) && !dryRun;
+      const bulk = (apply: (cards: number[]) => Promise<unknown>, done: string) =>
+        runBulk({
+          op: operation,
+          kind: 'card',
+          idsParam: 'cardIds',
+          ids: cardIds,
+          query,
+          dryRun,
+          find: (q) => ankiClient.card.findCards({ query: q }),
+          apply,
+          done,
+        }).then((text) => ({ content: [{ type: 'text' as const, text }] }));
       try {
         switch (operation) {
           case 'find_due': {
@@ -562,35 +585,11 @@ export function registerConsolidatedTools(server: McpServer) {
             };
           }
 
-          case 'suspend': {
-            if (!cardIds || cardIds.length === 0) {
-              throw new InputError('suspend requires cardIds');
-            }
-            await ankiClient.card.suspend({ cards: cardIds });
-            return {
-              content: [
-                {
-                  type: 'text',
-                  text: `✓ Suspended ${cardIds.length} card(s)`,
-                },
-              ],
-            };
-          }
+          case 'suspend':
+            return await bulk((cards) => ankiClient.card.suspend({ cards }), 'Suspended');
 
-          case 'unsuspend': {
-            if (!cardIds || cardIds.length === 0) {
-              throw new InputError('unsuspend requires cardIds');
-            }
-            await ankiClient.card.unsuspend({ cards: cardIds });
-            return {
-              content: [
-                {
-                  type: 'text',
-                  text: `✓ Unsuspended ${cardIds.length} card(s)`,
-                },
-              ],
-            };
-          }
+          case 'unsuspend':
+            return await bulk((cards) => ankiClient.card.unsuspend({ cards }), 'Unsuspended');
 
           case 'check_status': {
             if (!cardIds || cardIds.length === 0) {
@@ -617,35 +616,17 @@ export function registerConsolidatedTools(server: McpServer) {
             };
           }
 
-          case 'forget': {
-            if (!cardIds || cardIds.length === 0) {
-              throw new InputError('forget requires cardIds');
-            }
-            await ankiClient.card.forgetCards({ cards: cardIds });
-            return {
-              content: [
-                {
-                  type: 'text',
-                  text: `✓ Reset ${cardIds.length} card(s) to new status`,
-                },
-              ],
-            };
-          }
+          case 'forget':
+            return await bulk(
+              (cards) => ankiClient.card.forgetCards({ cards }),
+              'Reset to new (review progress discarded):'
+            );
 
-          case 'relearn': {
-            if (!cardIds || cardIds.length === 0) {
-              throw new InputError('relearn requires cardIds');
-            }
-            await ankiClient.card.relearnCards({ cards: cardIds });
-            return {
-              content: [
-                {
-                  type: 'text',
-                  text: `✓ Set ${cardIds.length} card(s) to relearn`,
-                },
-              ],
-            };
-          }
+          case 'relearn':
+            return await bulk(
+              (cards) => ankiClient.card.relearnCards({ cards }),
+              'Set to relearn:'
+            );
 
           default:
             throw new InputError(`Unknown operation: ${operation}`);
@@ -670,6 +651,7 @@ export function registerConsolidatedTools(server: McpServer) {
         operation: z
           .enum([
             'create',
+            'rename',
             'delete',
             'list',
             'get_stats',
@@ -685,8 +667,9 @@ export function registerConsolidatedTools(server: McpServer) {
           .string()
           .optional()
           .describe(
-            'create/set_limits/set_display_order/get_stats/get_config: deck name; use "Parent::Child" for subdecks'
+            'create/rename/set_limits/set_display_order/get_stats/get_config: deck name; use "Parent::Child" for subdecks'
           ),
+        newName: z.string().optional().describe('rename: the new deck name (subdecks follow)'),
         deckNames: z
           .array(z.string())
           .optional()
@@ -697,6 +680,10 @@ export function registerConsolidatedTools(server: McpServer) {
           .describe(
             'delete: must be true or omitted; AnkiConnect always deletes a deck together with its cards'
           ),
+        requireEmpty: z
+          .boolean()
+          .optional()
+          .describe('delete: refuse (and delete nothing) if any of the decks has cards'),
 
         newPerDay: z
           .number()
@@ -711,7 +698,22 @@ export function registerConsolidatedTools(server: McpServer) {
           .optional()
           .describe('create/set_limits: max reviews per day for this deck only'),
 
-        cardIds: z.array(z.number()).optional().describe('move_cards: card IDs to move'),
+        cardIds: z
+          .array(z.number())
+          .optional()
+          .describe('move_cards: card IDs to move (or use query)'),
+        query: z
+          .string()
+          .optional()
+          .describe(
+            'move_cards: Anki search query selecting the cards to move instead of cardIds, e.g. \'deck:"Old" tag:verbs\''
+          ),
+        dryRun: z
+          .boolean()
+          .optional()
+          .describe(
+            'move_cards: report how many cards match, from which decks, without moving them'
+          ),
         targetDeck: z
           .string()
           .optional()
@@ -758,10 +760,14 @@ export function registerConsolidatedTools(server: McpServer) {
       cardIds,
       targetDeck,
       configId,
+      newName,
+      requireEmpty,
+      query,
+      dryRun,
       raw,
       ...displayOrder
     }) => {
-      const isWrite = !['list', 'get_stats', 'get_config'].includes(operation);
+      const isWrite = !['list', 'get_stats', 'get_config'].includes(operation) && !dryRun;
       try {
         switch (operation) {
           case 'create': {
@@ -813,18 +819,16 @@ export function registerConsolidatedTools(server: McpServer) {
                 'AnkiConnect can only delete a deck together with its cards. Move the cards elsewhere first with move_cards, then delete.'
               );
             }
-            await ankiClient.deck.deleteDecks({
-              decks: deckNames,
-              cardsToo: true,
-            });
-            return {
-              content: [
-                {
-                  type: 'text',
-                  text: `✓ Deleted deck(s) and their cards: ${deckNames.join(', ')}`,
-                },
-              ],
-            };
+            const text = await deleteDecksReport(ankiClient, deckNames, requireEmpty);
+            return { content: [{ type: 'text', text }] };
+          }
+
+          case 'rename': {
+            if (!deckName || !newName) {
+              throw new InputError('rename requires deckName and newName');
+            }
+            const text = await renameDeck(ankiClient, deckName, newName);
+            return { content: [{ type: 'text', text }] };
           }
 
           case 'list': {
@@ -848,18 +852,23 @@ export function registerConsolidatedTools(server: McpServer) {
           }
 
           case 'move_cards': {
-            if (!cardIds || !targetDeck) {
-              throw new InputError('move_cards requires cardIds and targetDeck');
+            if (!targetDeck) {
+              throw new InputError('move_cards requires targetDeck plus cardIds or query');
             }
-            await ankiClient.deck.changeDeck({ cards: cardIds, deck: targetDeck });
-            return {
-              content: [
-                {
-                  type: 'text',
-                  text: `✓ Moved ${cardIds.length} card(s) to "${targetDeck}"`,
-                },
-              ],
-            };
+            const text = await runBulk({
+              op: 'move_cards',
+              kind: 'card',
+              idsParam: 'cardIds',
+              ids: cardIds,
+              query,
+              dryRun,
+              find: (q) => ankiClient.card.findCards({ query: q }),
+              apply: (cards) => ankiClient.deck.changeDeck({ cards, deck: targetDeck }),
+              done: 'Moved',
+              suffix: ` to ${JSON.stringify(targetDeck)}`,
+              describe: (ids) => cardsByDeck(ankiClient, ids),
+            });
+            return { content: [{ type: 'text', text }] };
           }
 
           case 'get_config': {
