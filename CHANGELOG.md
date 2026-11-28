@@ -8,6 +8,34 @@ release for the `vX.Y.Z` tag: the Publish workflow ships it to npm and the MCP r
 
 ## [Unreleased]
 
+### Added
+
+- `study_session` `suspend`, `unsuspend`, `forget` and `relearn`, `manage_decks` `move_cards`,
+  and `manage_flashcards` `add_tags` / `remove_tags` take `query` (Anki search syntax) instead
+  of IDs. The server finds the cards or notes and applies the change in chunks of 1,000, so
+  "suspend this deck" is one call even for thousands of cards, and returns the count.
+  `move_cards` also lists the decks the cards came from. `dryRun: true` reports the match
+  count and a few sample IDs without writing; a query that matches nothing changes nothing.
+- `manage_decks` `rename` (`deckName` → `newName`). Subdecks follow, cards keep their
+  scheduling, and each deck keeps its options preset (a preset named after the old deck is
+  renamed with it). It refuses to merge into an existing deck that has cards, and deletes the
+  old decks only once they are empty. Anki's "studied today" counters start fresh for the
+  renamed deck, and deck descriptions are not copied.
+- `manage_decks` `delete` takes `requireEmpty: true`, which refuses (and deletes nothing) if
+  any of the decks has cards.
+
+### Changed
+
+- `delete` reports how many cards each deck held, and names decks that weren't found.
+- `manage_flashcards` and `manage_decks` descriptions point to `study_session` for
+  suspend/unsuspend.
+
+### Fixed
+
+- `get_stats` no longer reports an existing deck as "Not found" when AnkiConnect's
+  `getDeckStats` leaves it out. Anki hides an empty Default deck from its deck tree, which
+  `getDeckStats` walks; such decks are now counted directly.
+
 ## [1.2.0] - 2026-11-28
 
 ### Added
