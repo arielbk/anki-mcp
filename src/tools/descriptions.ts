@@ -31,7 +31,7 @@ export const DESTRUCTIVE_WRITE_OPEN_WORLD: ToolAnnotations = {
 };
 
 export const DESCRIPTIONS = {
-  manage_flashcards: `Create, search, inspect, edit, tag and delete Anki notes (flashcards) in the local collection via AnkiConnect. Use this for card content; use manage_decks for deck structure/limits, manage_models for note-type fields and templates, and study_session for review state. For guidance on writing effective cards, use the "${FLASHCARD_PROMPT_NAME}" prompt.
+  manage_flashcards: `Create, search, inspect, edit, tag and delete Anki notes (flashcards) in the local collection via AnkiConnect. Use this for card content; use manage_decks for deck structure/limits, manage_models for note-type fields and templates, and study_session for review state (to suspend/unsuspend cards, use study_session). For guidance on writing effective cards, use the "${FLASHCARD_PROMPT_NAME}" prompt.
 
 Operations (set \`operation\`, then the listed parameters):
 - create: add one note. Needs deckName, modelName, fields; optional tags, allowDuplicate, duplicateScope. Writes immediately.
@@ -45,7 +45,7 @@ Operations (set \`operation\`, then the listed parameters):
   Listings are capped at ~20k chars: past that you get the first notes that fit plus a hint to use groupBy, include or a narrower query/limit.
   Search power-ups: deck:"Interview prep", tag:verbs, is:new, is:due, is:suspended, rated:2:1 (answered Again in the last 2 days; the go-to for "what am I failing"), rated:7 (reviewed in the last 7 days), prop:ivl>=21 (mature), prop:lapses>=3 (leeches), added:7, "front:*word*". Combine with spaces (AND), "or", and "-" for NOT.
 - get_info: read-only card details. Needs cardIds (max 50).
-- add_tags / remove_tags: needs noteIds and tags.
+- add_tags / remove_tags: needs tags plus noteIds OR query (Anki search; the server finds the notes, any number). dryRun: true reports the match count and sample IDs without writing.
 - clear_empty: deletes every note with empty cards in the whole collection.
 
 Fails with a clear message if Anki isn't running.`,
@@ -56,13 +56,14 @@ Operations:
 - find_due: read-only. Needs query (Anki search syntax, e.g. "deck:Spanish"); returns which matching cards are due now.
 - check_status: read-only. Needs cardIds; returns due/suspended flags per card.
 - answer: records reviews, as if answered in Anki. Needs answers: [{ cardId, ease }] where ease 1=Again, 2=Hard, 3=Good, 4=Easy. Affects future scheduling.
-- suspend / unsuspend: needs cardIds. Suspended cards are excluded from reviews until unsuspended.
-- forget: needs cardIds. Resets cards to new, discarding their review progress (destructive).
-- relearn: needs cardIds. Puts cards back into relearning.
+- suspend / unsuspend: needs cardIds OR query. Suspended cards are excluded from reviews until unsuspended (e.g. pause a whole deck: query 'deck:"Spanish"').
+- forget: needs cardIds OR query. Resets cards to new, discarding their review progress (destructive).
+- relearn: needs cardIds OR query. Puts cards back into relearning.
+With query (Anki search syntax), the server finds the cards and applies the change in chunks, so thousands of cards take one call; it returns the count. dryRun: true returns the match count and sample IDs without writing. A query matching nothing changes nothing.
 
 All writes apply immediately and are not undoable through this tool.`,
 
-  manage_decks: `Create, list, inspect, configure and delete Anki decks, and move cards between them. Use this for deck organization and per-deck daily limits; use manage_flashcards for card content.
+  manage_decks: `Create, list, inspect, configure, rename and delete Anki decks, and move cards between them. Use this for deck organization and per-deck daily limits; use manage_flashcards for card content. To suspend/unsuspend cards (e.g. pause a deck), use study_session.
 
 Operations:
 - list: read-only; all deck names and IDs.
@@ -71,8 +72,9 @@ Operations:
 - get_stats: read-only; deckName (one deck) or deckNames (array). One line per deck: total cards and today's new/learning/review due counts. Unknown names are reported, never created. For counts by tag or state within a deck, use manage_flashcards find with groupBy.
 - get_config: read-only; needs deckName; returns the deck's options preset.
 - set_config: needs deckNames and configId; assigns an existing options preset to the decks.
-- move_cards: needs cardIds and targetDeck.
-- delete: needs deckNames. Permanently deletes the decks AND all their cards (deleteCards must not be false; AnkiConnect always deletes cards). Cannot be undone.`,
+- rename: needs deckName and newName. Subdecks follow; cards keep their scheduling and each deck keeps its options preset. Refuses if newName already exists with cards. Anki's "studied today" counters start fresh for the renamed deck.
+- move_cards: needs targetDeck plus cardIds OR query (Anki search, e.g. 'deck:"Old" tag:x'; any number of cards). Reports the count and source decks. dryRun: true reports what would move without moving.
+- delete: needs deckNames. Permanently deletes the decks AND all their cards (deleteCards must not be false; AnkiConnect always deletes cards) and reports how many cards each held. requireEmpty: true refuses if any deck has cards. Cannot be undone.`,
 
   get_analytics: `Read-only study statistics and review history from the local Anki collection, aggregated server-side into compact JSON or one line per row. Use this for reporting and diagnosing progress; it never changes data. To act on the findings, use study_session or manage_flashcards.
 

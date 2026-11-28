@@ -1,4 +1,5 @@
 import { InputError } from './errors.js';
+import { deckSearch } from './search.js';
 
 interface DeckStats {
   deck_id: number;
@@ -15,6 +16,7 @@ export interface DeckStatsClient {
     getDeckStats: (params: { decks: string[] }) => Promise<Record<string, DeckStats>>;
     deckNamesAndIds: () => Promise<Record<string, number>>;
   };
+  card: { findCards: (params: { query: string }) => Promise<number[]> };
 }
 
 /** Merges get_stats' deckName/deckNames into one list. */
@@ -35,6 +37,11 @@ export function resolveDeckNames(deckName?: string, deckNames?: string[]): strin
  * filtered out first and reported instead. Results are keyed by deck ID and
  * carry only the leaf name (Spanish::Verbs and French::Verbs are both
  * "Verbs"), so they are matched by ID.
+ *
+ * getDeckStats walks Anki's deck due tree, which hides the built-in Default
+ * deck while it is empty (and Anki can leave out other decks too). A deck
+ * that exists but is missing from the result is counted with findCards
+ * instead of being reported as "Not found".
  */
 export async function getDeckStatsText(
   client: DeckStatsClient,
@@ -51,7 +58,12 @@ export async function getDeckStatsText(
     const id = idsByName[name];
     const s = stats[String(id)] ?? Object.values(stats).find((x) => x.deck_id === id);
     if (!s) {
-      missing.push(name);
+      const total = (await client.card.findCards({ query: deckSearch(name) })).length;
+      lines.push(
+        total === 0
+          ? `${name}: 0 total | new 0, learning 0, review 0 (empty${name === 'Default' ? '; Anki hides an empty Default deck' : ''})`
+          : `${name}: ${total} total | due counts unavailable (Anki left this deck out of its deck tree)`
+      );
       continue;
     }
     lines.push(
