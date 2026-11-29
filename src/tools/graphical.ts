@@ -62,12 +62,12 @@ function requireParam<T>(value: T | undefined, name: string, operation: GuiOpera
 }
 
 /**
- * Register the `anki_gui` tool, which consolidates every AnkiConnect
+ * Register the `control_gui` tool, which consolidates every AnkiConnect
  * graphical action behind a single `operation` parameter.
  */
 export function registerGraphicalTools(server: McpServer) {
   server.registerTool(
-    'anki_gui',
+    'control_gui',
     {
       title: 'Control the Anki app UI',
       description: DESCRIPTION,
@@ -272,7 +272,7 @@ export function registerGraphicalTools(server: McpServer) {
           content: [
             {
               type: 'text',
-              text: `anki_gui ${operation} failed: ${error instanceof Error ? error.message : String(error)}`,
+              text: `control_gui ${operation} failed: ${error instanceof Error ? error.message : String(error)}`,
             },
           ],
         };

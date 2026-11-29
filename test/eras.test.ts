@@ -37,14 +37,14 @@ const { createServer } = await import('../src/server.js');
 const { createHttpApp } = await import('../src/http.js');
 
 const TOOLS = [
-  'anki_gui',
-  'anki_operations',
+  'control_gui',
   'get_analytics',
   'get_media_file',
+  'manage_collection',
   'manage_decks',
   'manage_flashcards',
   'manage_models',
-  'study_session',
+  'manage_scheduling',
 ];
 
 beforeEach(() => {

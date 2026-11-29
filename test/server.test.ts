@@ -94,13 +94,13 @@ describe('MCP server', () => {
     const client = await connect();
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
-      'anki_operations',
       'get_analytics',
       'get_media_file',
+      'manage_collection',
       'manage_decks',
       'manage_flashcards',
       'manage_models',
-      'study_session',
+      'manage_scheduling',
     ]);
     for (const tool of tools) {
       expect(tool.title).toBeTruthy();

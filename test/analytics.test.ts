@@ -587,6 +587,13 @@ describe('get_analytics tool', () => {
     });
     expect(missing.isError).toBe(true);
     expect((missing.content as Array<{ text: string }>)[0]!.text).toMatch(/requires deckName/);
+
+    // deck_stats was removed in 2.0: manage_decks get_stats answers the same question.
+    const removed = await client.callTool({
+      name: 'get_analytics',
+      arguments: { scope: 'deck_stats', deckName: 'Lang' },
+    });
+    expect(removed.isError).toBe(true);
   });
 
   it('rejects unknown deck names before any deck-specific call', async () => {
@@ -601,7 +608,6 @@ describe('get_analytics tool', () => {
     mocks.multi.mockImplementation(multi);
     mocks.deckNames.mockResolvedValue(baseFake().decks);
     const scopes = [
-      { scope: 'deck_stats' },
       { scope: 'deck_overview' },
       { scope: 'collection_stats' },
       { scope: 'reviews_by_day' },

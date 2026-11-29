@@ -240,6 +240,8 @@ Claude: I'll help you organize those cards...
 
 The server provides **8 high-level tools**. Each takes an `operation` parameter, so a handful of tools covers the whole AnkiConnect API:
 
+> **Upgrading from 1.x:** three tools were renamed: `study_session` → `manage_scheduling`, `anki_operations` → `manage_collection`, `anki_gui` → `control_gui`. The `get_analytics` scope `deck_stats` was removed; use `manage_decks` `get_stats`.
+
 ### 📝 **Manage Flashcards** (`manage_flashcards`)
 
 Create, update, delete, and search your flashcards. Perfect for content creation, bulk updates, and organization.
@@ -299,9 +301,9 @@ postgres: 44 notes, 44 cards, 4 new, 40 seen
 
 Listings are capped at about 20k characters. Past that you get the notes that fit, the total, and a hint to narrow the query. `format: "json"` returns single-line JSON instead. Handy queries: `rated:2:1` (answered Again in the last 2 days), `is:new`, `is:due`, `prop:ivl>=21` (mature), `prop:lapses>=3`, `deck:"Name"`, `tag:name`.
 
-### 🎯 **Study Sessions** (`study_session`)
+### 🎯 **Manage Scheduling** (`manage_scheduling`)
 
-Run interactive quiz sessions, manage card scheduling, and track which cards need review.
+Run quizzes and change review state: `find_due` returns the IDs of cards due now, `answer` records reviews, and `suspend`, `unsuspend`, `forget` and `relearn` change scheduling. For due counts use `manage_decks` `get_stats`; for progress over time, `get_analytics`.
 
 `suspend`, `unsuspend`, `forget` and `relearn` take `cardIds` or a `query` (Anki search syntax). With a query, the server finds the cards itself, so pausing a whole deck is one call however many cards it has. `dryRun: true` returns the match count without changing anything:
 
@@ -319,7 +321,7 @@ Create and organize decks, move cards around, and configure deck settings.
 
 `delete` reports how many cards each deck held (a filtered deck's cards go back to their home decks, and are reported that way). Pass `requireEmpty: true` to refuse if any of the decks still has cards that would be deleted.
 
-`get_stats` takes `deckName` or `deckNames` (an array) and returns one line per deck with the total card count and today's new, learning and review due counts. Unknown deck names are reported, not created.
+`get_stats` answers "what's due today?": it takes `deckName` or `deckNames` (an array) and returns one line per deck with the total card count and today's new, learning and review due counts. Unknown deck names are reported, not created.
 
 #### Per-deck daily limits
 
@@ -353,7 +355,7 @@ Anki uses the display order of the deck you click to study, not its subdecks'.
 
 ### 📊 **Get Analytics** (`get_analytics`)
 
-Study statistics aggregated by the server into compact JSON or one line per row (never Anki's HTML stats page). `deckName` includes subdecks; where it is optional, omitting it covers the whole collection.
+Progress and review history ("how am I doing?", "what am I failing?"), aggregated by the server into compact JSON or one line per row (never Anki's HTML stats page). For today's due counts per deck, use `manage_decks` `get_stats`. `deckName` includes subdecks; where it is optional, omitting it covers the whole collection.
 
 | Scope              | Parameters                                       | Returns                                                                                                                                                                                                                                |
 | ------------------ | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -361,7 +363,6 @@ Study statistics aggregated by the server into compact JSON or one line per row 
 | `collection_stats` | `deckName?`, `days` (forecast, 14)               | Studied today, card counts (new/learning/young/mature/suspended), correct % by card type over 30 days, due forecast (overdue split out), what Anki shows today per deck after limits, average/longest interval                         |
 | `reviews_by_day`   | `deckName?`, `days` (30) or `since` (YYYY-MM-DD) | `2026-11-28: 91` lines including zero days, plus a total                                                                                                                                                                               |
 | `trouble_cards`    | `deckName?`, `days` (7), `limit` (10)            | Cards answered Again in the window grouped by tag, and the worst cards (front text, again count, lapses)                                                                                                                               |
-| `deck_stats`       | `deckName`                                       | Anki's deck counts                                                                                                                                                                                                                     |
 | `reviews_today`    | –                                                | Reviews today                                                                                                                                                                                                                          |
 | `card_reviews`     | `deckName`, `startTimestamp`, `limit` (300)      | Raw review log, one line per review; a summary with narrowing hints when over `limit`                                                                                                                                                  |
 | `card_details`     | `cardIds`                                        | Ease factor and interval per card                                                                                                                                                                                                      |
@@ -376,19 +377,19 @@ For the failing cards themselves, use `manage_flashcards` `find` with Anki searc
 
 Customize note types, add fields, modify templates, and style your cards. `list` shows each note type's field names, so agents don't have to guess `Front`/`Back`.
 
-### 🔧 **Anki Operations** (`anki_operations`)
+### 🔧 **Manage Collection** (`manage_collection`)
 
-Handle sync, media files, imports/exports, and other utility operations.
+Collection maintenance: AnkiWeb sync, version check, `.apkg` import/export, profiles and media files.
 
 ### 🖼️ **Get Media File** (`get_media_file`)
 
 Retrieve media files (images, audio, etc.) from your Anki collection. AI assistants can analyze images directly (though they won't display in the UI).
 
-### 🖥️ **Anki GUI** (`anki_gui`)
+### 🖥️ **Control GUI** (`control_gui`)
 
 Drive the Anki desktop app: open the Card Browser with a search, open pre-filled Add Cards or Edit dialogs, start a deck review and answer cards on screen, or read the current card and the browser selection. These operations change what is shown in Anki (and `exit_anki` quits it), so prefer the other tools for anything that doesn't need the UI.
 
-> **Upgrading from 0.5.x:** the separate `gui_*` tools were merged into `anki_gui`. `gui_browse` is now `anki_gui` with `operation: "browse"`, and so on.
+> **Upgrading from 0.5.x:** the separate `gui_*` tools were merged into one tool, now `control_gui`. `gui_browse` is now `control_gui` with `operation: "browse"`, and so on.
 
 ### 📚 Resources
 
