@@ -7,7 +7,6 @@ import {
   reviewsByDay,
   troubleCards,
 } from '../analytics/scopes.js';
-import { assertDeckExists } from '../analytics/anki.js';
 import { ankiClient } from '../utils/ankiClient.js';
 import {
   DEFAULT_CHUNK_SIZE,
@@ -481,15 +480,15 @@ export function registerConsolidatedTools(server: McpServer) {
   );
 
   /**
-   * TOOL 2: study_session
+   * TOOL 2: manage_scheduling
    * Interactive quiz and review operations
    * Covers: finding cards to study, answering cards, reviewing
    */
   server.registerTool(
-    'study_session',
+    'manage_scheduling',
     {
-      title: 'Study session and scheduling',
-      description: DESCRIPTIONS.study_session,
+      title: 'Manage scheduling and review state',
+      description: DESCRIPTIONS.manage_scheduling,
       annotations: DESTRUCTIVE_WRITE,
       inputSchema: z.object({
         operation: z
@@ -576,7 +575,7 @@ export function registerConsolidatedTools(server: McpServer) {
           done,
         }).then((text) => ({ content: [{ type: 'text' as const, text }] }));
       try {
-        assertDryRunSupported('study_session', operation, dryRun, dryRunOps);
+        assertDryRunSupported('manage_scheduling', operation, dryRun, dryRunOps);
         switch (operation) {
           case 'find_due': {
             if (!query) {
@@ -682,7 +681,7 @@ export function registerConsolidatedTools(server: McpServer) {
             throw new InputError(`Unknown operation: ${operation}`);
         }
       } catch (error) {
-        throw await toolError('study_session', error, isWrite);
+        throw await toolError('manage_scheduling', error, isWrite);
       }
     }
   );
@@ -981,7 +980,6 @@ export function registerConsolidatedTools(server: McpServer) {
             'collection_stats',
             'reviews_by_day',
             'trouble_cards',
-            'deck_stats',
             'reviews_today',
             'card_reviews',
             'card_details',
@@ -992,7 +990,7 @@ export function registerConsolidatedTools(server: McpServer) {
           .string()
           .optional()
           .describe(
-            'Deck (includes subdecks). Required for deck_overview, deck_stats, card_reviews; optional filter for collection_stats, reviews_by_day, trouble_cards (omit = whole collection)'
+            'Deck (includes subdecks). Required for deck_overview, card_reviews; optional filter for collection_stats, reviews_by_day, trouble_cards (omit = whole collection)'
           ),
         days: z
           .number()
@@ -1050,16 +1048,6 @@ export function registerConsolidatedTools(server: McpServer) {
 
           case 'card_reviews':
             return text(await cardReviews(ankiClient, { deckName, startTimestamp, limit }));
-
-          case 'deck_stats': {
-            if (!deckName) {
-              throw new InputError('deck_stats requires deckName');
-            }
-            // getDeckStats creates unknown decks, so validate the name first.
-            assertDeckExists(await ankiClient.deck.deckNames(), deckName);
-            const stats = await ankiClient.deck.getDeckStats({ decks: [deckName] });
-            return text(`Statistics for "${deckName}": ${JSON.stringify(stats)}`);
-          }
 
           case 'reviews_today': {
             const count = await ankiClient.statistic.getNumCardsReviewedToday();
@@ -1326,14 +1314,14 @@ export function registerConsolidatedTools(server: McpServer) {
   );
 
   /**
-   * TOOL 6: anki_operations
+   * TOOL 6: manage_collection
    * Utility operations: sync, media, export/import, version
    */
   server.registerTool(
-    'anki_operations',
+    'manage_collection',
     {
-      title: 'Anki utilities: sync, packages, media',
-      description: DESCRIPTIONS.anki_operations,
+      title: 'Manage collection: sync, packages, media',
+      description: DESCRIPTIONS.manage_collection,
       annotations: DESTRUCTIVE_WRITE_OPEN_WORLD,
       inputSchema: z.object({
         operation: z
@@ -1544,7 +1532,7 @@ export function registerConsolidatedTools(server: McpServer) {
             throw new InputError(`Unknown operation: ${operation}`);
         }
       } catch (error) {
-        throw await toolError('anki_operations', error, isWrite);
+        throw await toolError('manage_collection', error, isWrite);
       }
     }
   );
