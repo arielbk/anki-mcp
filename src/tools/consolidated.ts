@@ -38,6 +38,7 @@ import {
   type FindClient,
 } from '../utils/find.js';
 import { readNotesFile, resolveFilePath } from '../utils/notesFile.js';
+import { repositionNewCards, type RepositionClient } from '../utils/reposition.js';
 import {
   DESCRIPTIONS,
   DESTRUCTIVE_WRITE,
@@ -492,28 +493,58 @@ export function registerConsolidatedTools(server: McpServer) {
       annotations: DESTRUCTIVE_WRITE,
       inputSchema: z.object({
         operation: z
-          .enum(['find_due', 'answer', 'suspend', 'unsuspend', 'check_status', 'forget', 'relearn'])
+          .enum([
+            'find_due',
+            'answer',
+            'suspend',
+            'unsuspend',
+            'check_status',
+            'forget',
+            'relearn',
+            'reposition',
+          ])
           .describe('Which operation to run; see the tool description for required parameters'),
 
         query: z
           .string()
           .optional()
           .describe(
-            'find_due (required), or suspend/unsuspend/forget/relearn instead of cardIds: Anki search query, e.g. \'deck:"Spanish"\' or "tag:verbs is:due". The server finds the cards, so thousands of cards work in one call'
+            'find_due (required), or suspend/unsuspend/forget/relearn/reposition instead of cardIds: Anki search query, e.g. \'deck:"Spanish"\' or "tag:verbs is:due". The server finds the cards, so thousands of cards work in one call'
           ),
 
         cardIds: z
           .array(z.number())
           .optional()
           .describe(
-            'check_status (required), or suspend/unsuspend/forget/relearn instead of query: card IDs (not note IDs)'
+            'check_status (required), or suspend/unsuspend/forget/relearn/reposition instead of query: card IDs (not note IDs). For reposition, the order of this array is the new queue order'
           ),
 
         dryRun: z
           .boolean()
           .optional()
           .describe(
-            'suspend/unsuspend/forget/relearn: report how many cards match (and sample IDs) without changing anything. Rejected for other operations'
+            "suspend/unsuspend/forget/relearn: report how many cards match (and sample IDs) without changing anything. reposition: list each card's planned position without writing. Rejected for other operations"
+          ),
+
+        start: z
+          .number()
+          .int()
+          .min(0)
+          .optional()
+          .describe(
+            'reposition: position of the first card. Default: the lowest position among new cards in the affected decks (the front of the queue)'
+          ),
+        step: z
+          .number()
+          .int()
+          .min(1)
+          .optional()
+          .describe('reposition: gap between consecutive positions (default 1)'),
+        shift: z
+          .boolean()
+          .optional()
+          .describe(
+            'reposition: push other new cards at or after start down so positions don\'t collide (like Anki\'s "Shift position of existing cards"). Default false: ties are broken by card ID'
           ),
 
         answers: z
@@ -527,8 +558,8 @@ export function registerConsolidatedTools(server: McpServer) {
           .describe('answer: one entry per reviewed card'),
       }),
     },
-    async ({ operation, query, cardIds, answers, dryRun }) => {
-      const dryRunOps = ['suspend', 'unsuspend', 'forget', 'relearn'];
+    async ({ operation, query, cardIds, answers, dryRun, start, step, shift }) => {
+      const dryRunOps = ['suspend', 'unsuspend', 'forget', 'relearn', 'reposition'];
       const isWrite =
         !['find_due', 'check_status'].includes(operation) &&
         !(dryRun && dryRunOps.includes(operation));
@@ -634,6 +665,18 @@ export function registerConsolidatedTools(server: McpServer) {
               (cards) => ankiClient.card.relearnCards({ cards }),
               'Set to relearn:'
             );
+
+          case 'reposition': {
+            const text = await repositionNewCards(ankiClient as unknown as RepositionClient, {
+              cardIds,
+              query,
+              start,
+              step,
+              shift,
+              dryRun,
+            });
+            return { content: [{ type: 'text', text }] };
+          }
 
           default:
             throw new InputError(`Unknown operation: ${operation}`);

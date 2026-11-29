@@ -50,7 +50,7 @@ Operations (set \`operation\`, then the listed parameters):
 
 Fails with a clear message if Anki isn't running.`,
 
-  study_session: `Find due cards and change review state (answer, suspend, unsuspend, reset, relearn) in the local Anki collection. Use this to run a quiz or adjust scheduling; use manage_flashcards to edit card content and get_analytics for history and statistics.
+  study_session: `Find due cards and change review state (answer, suspend, unsuspend, reset, relearn, reposition new cards) in the local Anki collection. Use this to run a quiz or adjust scheduling; use manage_flashcards to edit card content and get_analytics for history and statistics.
 
 Operations:
 - find_due: read-only. Needs query (Anki search syntax, e.g. "deck:Spanish"); returns which matching cards are due now.
@@ -59,7 +59,8 @@ Operations:
 - suspend / unsuspend: needs cardIds OR query. Suspended cards are excluded from reviews until unsuspended (e.g. pause a whole deck: query 'deck:"Spanish"').
 - forget: needs cardIds OR query. Resets cards to new, discarding their review progress (destructive).
 - relearn: needs cardIds OR query. Puts cards back into relearning.
-With query (Anki search syntax), the server finds the cards and applies the change in chunks, so thousands of cards take one call; it returns the count. dryRun: true returns the match count and sample IDs without writing. A query matching nothing changes nothing.
+- reposition: sets the order new cards are introduced. Needs cardIds (in the order you want; e.g. interleave topics or put exam topics first) OR query (keeps their current relative order). Card i gets position start + i*step; start defaults to the front of the affected decks' new queue, step to 1. shift: true pushes other new cards down to make room. Cards that aren't new (or sit in a filtered deck) are skipped and listed, never rescheduled. Changes sync. Positions only matter when the deck gathers new cards by "deck" or "ascending_position" (see manage_decks set_display_order); the reply warns otherwise. Check the result with manage_flashcards find include ["state"] (#n = position).
+With query (Anki search syntax), the server finds the cards and applies the change in chunks, so thousands of cards take one call; it returns the count. dryRun: true returns the match count and sample IDs (for reposition, each card's planned position) without writing. A query matching nothing changes nothing.
 
 All writes apply immediately and are not undoable through this tool.`,
 
