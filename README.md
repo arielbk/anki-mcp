@@ -303,7 +303,7 @@ Listings are capped at about 20k characters. Past that you get the notes that fi
 
 ### 🎯 **Manage Scheduling** (`manage_scheduling`)
 
-Run quizzes and change review state: `find_due` returns the IDs of cards due now, `answer` records reviews, and `suspend`, `unsuspend`, `forget` and `relearn` change scheduling. For due counts use `manage_decks` `get_stats`; for progress over time, `get_analytics`.
+Run quizzes and change review state: `find_due` returns the IDs of cards due now, `answer` records reviews, and `suspend`, `unsuspend`, `forget` and `relearn` change scheduling, and `reposition` orders new cards. For due counts use `manage_decks` `get_stats`; for progress over time, `get_analytics`.
 
 `suspend`, `unsuspend`, `forget` and `relearn` take `cardIds` or a `query` (Anki search syntax). With a query, the server finds the cards itself, so pausing a whole deck is one call however many cards it has. `dryRun: true` returns the match count without changing anything:
 
@@ -312,6 +312,16 @@ Run quizzes and change review state: `find_due` returns the IDs of cards due now
 ```
 
 The same `query` / `dryRun` options work for `manage_decks` `move_cards` (which also reports the source decks) and `manage_flashcards` `add_tags` / `remove_tags`. Other operations reject `dryRun` rather than ignore it.
+
+`reposition` sets the order new cards are introduced. Pass `cardIds` in the order you want (for example, interleaved topics, or one topic first ahead of an exam), or a `query` to keep their current order. Card _i_ gets position `start + i × step`. `start` defaults to the front of the deck's new queue and `step` to 1. `shift: true` pushes other new cards down to make room, like Anki's "Shift position of existing cards". Cards that aren't new are skipped and listed, and their scheduling isn't touched. `dryRun: true` lists each card's planned position. Positions only take effect when the deck's new card gather order is `deck` or `ascending_position` (see `manage_decks` `set_display_order`), and the reply warns you if it isn't:
+
+```json
+{
+  "operation": "reposition",
+  "cardIds": [1700000000003, 1700000000001, 1700000000002],
+  "dryRun": true
+}
+```
 
 ### 📚 **Manage Decks** (`manage_decks`)
 
