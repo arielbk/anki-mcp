@@ -7,7 +7,6 @@ import {
   reviewsByDay,
   troubleCards,
 } from '../analytics/scopes.js';
-import { assertDeckExists } from '../analytics/anki.js';
 import { ankiClient } from '../utils/ankiClient.js';
 import {
   DEFAULT_CHUNK_SIZE,
@@ -38,6 +37,7 @@ import {
   type FindClient,
 } from '../utils/find.js';
 import { readNotesFile, resolveFilePath } from '../utils/notesFile.js';
+import { repositionNewCards, type RepositionClient } from '../utils/reposition.js';
 import {
   DESCRIPTIONS,
   DESTRUCTIVE_WRITE,
@@ -480,40 +480,70 @@ export function registerConsolidatedTools(server: McpServer) {
   );
 
   /**
-   * TOOL 2: study_session
+   * TOOL 2: manage_scheduling
    * Interactive quiz and review operations
    * Covers: finding cards to study, answering cards, reviewing
    */
   server.registerTool(
-    'study_session',
+    'manage_scheduling',
     {
-      title: 'Study session and scheduling',
-      description: DESCRIPTIONS.study_session,
+      title: 'Manage scheduling and review state',
+      description: DESCRIPTIONS.manage_scheduling,
       annotations: DESTRUCTIVE_WRITE,
       inputSchema: z.object({
         operation: z
-          .enum(['find_due', 'answer', 'suspend', 'unsuspend', 'check_status', 'forget', 'relearn'])
+          .enum([
+            'find_due',
+            'answer',
+            'suspend',
+            'unsuspend',
+            'check_status',
+            'forget',
+            'relearn',
+            'reposition',
+          ])
           .describe('Which operation to run; see the tool description for required parameters'),
 
         query: z
           .string()
           .optional()
           .describe(
-            'find_due (required), or suspend/unsuspend/forget/relearn instead of cardIds: Anki search query, e.g. \'deck:"Spanish"\' or "tag:verbs is:due". The server finds the cards, so thousands of cards work in one call'
+            'find_due (required), or suspend/unsuspend/forget/relearn/reposition instead of cardIds: Anki search query, e.g. \'deck:"Spanish"\' or "tag:verbs is:due". The server finds the cards, so thousands of cards work in one call'
           ),
 
         cardIds: z
           .array(z.number())
           .optional()
           .describe(
-            'check_status (required), or suspend/unsuspend/forget/relearn instead of query: card IDs (not note IDs)'
+            'check_status (required), or suspend/unsuspend/forget/relearn/reposition instead of query: card IDs (not note IDs). For reposition, the order of this array is the new queue order'
           ),
 
         dryRun: z
           .boolean()
           .optional()
           .describe(
-            'suspend/unsuspend/forget/relearn: report how many cards match (and sample IDs) without changing anything. Rejected for other operations'
+            "suspend/unsuspend/forget/relearn: report how many cards match (and sample IDs) without changing anything. reposition: list each card's planned position without writing. Rejected for other operations"
+          ),
+
+        start: z
+          .number()
+          .int()
+          .min(0)
+          .optional()
+          .describe(
+            'reposition: position of the first card. Default: the lowest position among new cards in the affected decks (the front of the queue)'
+          ),
+        step: z
+          .number()
+          .int()
+          .min(1)
+          .optional()
+          .describe('reposition: gap between consecutive positions (default 1)'),
+        shift: z
+          .boolean()
+          .optional()
+          .describe(
+            'reposition: push other new cards at or after start down so positions don\'t collide (like Anki\'s "Shift position of existing cards"). Default false: ties are broken by card ID'
           ),
 
         answers: z
@@ -527,8 +557,8 @@ export function registerConsolidatedTools(server: McpServer) {
           .describe('answer: one entry per reviewed card'),
       }),
     },
-    async ({ operation, query, cardIds, answers, dryRun }) => {
-      const dryRunOps = ['suspend', 'unsuspend', 'forget', 'relearn'];
+    async ({ operation, query, cardIds, answers, dryRun, start, step, shift }) => {
+      const dryRunOps = ['suspend', 'unsuspend', 'forget', 'relearn', 'reposition'];
       const isWrite =
         !['find_due', 'check_status'].includes(operation) &&
         !(dryRun && dryRunOps.includes(operation));
@@ -545,7 +575,7 @@ export function registerConsolidatedTools(server: McpServer) {
           done,
         }).then((text) => ({ content: [{ type: 'text' as const, text }] }));
       try {
-        assertDryRunSupported('study_session', operation, dryRun, dryRunOps);
+        assertDryRunSupported('manage_scheduling', operation, dryRun, dryRunOps);
         switch (operation) {
           case 'find_due': {
             if (!query) {
@@ -635,11 +665,23 @@ export function registerConsolidatedTools(server: McpServer) {
               'Set to relearn:'
             );
 
+          case 'reposition': {
+            const text = await repositionNewCards(ankiClient as unknown as RepositionClient, {
+              cardIds,
+              query,
+              start,
+              step,
+              shift,
+              dryRun,
+            });
+            return { content: [{ type: 'text', text }] };
+          }
+
           default:
             throw new InputError(`Unknown operation: ${operation}`);
         }
       } catch (error) {
-        throw await toolError('study_session', error, isWrite);
+        throw await toolError('manage_scheduling', error, isWrite);
       }
     }
   );
@@ -938,7 +980,6 @@ export function registerConsolidatedTools(server: McpServer) {
             'collection_stats',
             'reviews_by_day',
             'trouble_cards',
-            'deck_stats',
             'reviews_today',
             'card_reviews',
             'card_details',
@@ -949,7 +990,7 @@ export function registerConsolidatedTools(server: McpServer) {
           .string()
           .optional()
           .describe(
-            'Deck (includes subdecks). Required for deck_overview, deck_stats, card_reviews; optional filter for collection_stats, reviews_by_day, trouble_cards (omit = whole collection)'
+            'Deck (includes subdecks). Required for deck_overview, card_reviews; optional filter for collection_stats, reviews_by_day, trouble_cards (omit = whole collection)'
           ),
         days: z
           .number()
@@ -1007,16 +1048,6 @@ export function registerConsolidatedTools(server: McpServer) {
 
           case 'card_reviews':
             return text(await cardReviews(ankiClient, { deckName, startTimestamp, limit }));
-
-          case 'deck_stats': {
-            if (!deckName) {
-              throw new InputError('deck_stats requires deckName');
-            }
-            // getDeckStats creates unknown decks, so validate the name first.
-            assertDeckExists(await ankiClient.deck.deckNames(), deckName);
-            const stats = await ankiClient.deck.getDeckStats({ decks: [deckName] });
-            return text(`Statistics for "${deckName}": ${JSON.stringify(stats)}`);
-          }
 
           case 'reviews_today': {
             const count = await ankiClient.statistic.getNumCardsReviewedToday();
@@ -1283,14 +1314,14 @@ export function registerConsolidatedTools(server: McpServer) {
   );
 
   /**
-   * TOOL 6: anki_operations
+   * TOOL 6: manage_collection
    * Utility operations: sync, media, export/import, version
    */
   server.registerTool(
-    'anki_operations',
+    'manage_collection',
     {
-      title: 'Anki utilities: sync, packages, media',
-      description: DESCRIPTIONS.anki_operations,
+      title: 'Manage collection: sync, packages, media',
+      description: DESCRIPTIONS.manage_collection,
       annotations: DESTRUCTIVE_WRITE_OPEN_WORLD,
       inputSchema: z.object({
         operation: z
@@ -1501,7 +1532,7 @@ export function registerConsolidatedTools(server: McpServer) {
             throw new InputError(`Unknown operation: ${operation}`);
         }
       } catch (error) {
-        throw await toolError('anki_operations', error, isWrite);
+        throw await toolError('manage_collection', error, isWrite);
       }
     }
   );

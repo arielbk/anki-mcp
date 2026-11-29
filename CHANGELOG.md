@@ -8,6 +8,32 @@ release for the `vX.Y.Z` tag: the Publish workflow ships it to npm and the MCP r
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-11-29
+
+### Breaking
+
+- Three tools are renamed to follow the `verb_noun` convention of the others: `study_session` →
+  `manage_scheduling`, `anki_operations` → `manage_collection`, `anki_gui` → `control_gui`.
+  Update permission allowlists that name the old tools (e.g. `mcp__anki__study_session`).
+- `get_analytics` `deck_stats` is removed. It duplicated `manage_decks` `get_stats`, which also
+  takes several decks.
+
+### Added
+
+- `manage_scheduling` `reposition`: sets the queue position of new cards so an agent can curate
+  the order they're introduced. Takes ordered `cardIds`, or a `query` (keeping the current order),
+  plus `start` (default: front of the deck's new queue), `step` and `shift`. Cards that aren't new,
+  or that sit in a filtered deck, are skipped and listed, and their scheduling isn't touched.
+  `dryRun: true` lists each card's planned position. The reply warns when a deck doesn't gather new
+  cards by position. Changes sync to AnkiWeb.
+
+### Changed
+
+- Tool and operation descriptions now open with the question each read path answers (due counts
+  per deck → `manage_decks` `get_stats`; due card IDs for a quiz → `manage_scheduling` `find_due`;
+  progress and history → `get_analytics`; matching notes or counts by tag/state →
+  `manage_flashcards` `find`), to cut down on picking the wrong tool.
+
 ## [1.3.0] - 2026-11-28
 
 ### Added
@@ -220,7 +246,8 @@ release for the `vX.Y.Z` tag: the Publish workflow ships it to npm and the MCP r
 
 - Expanded server functionality and development tooling.
 
-[Unreleased]: https://github.com/arielbk/anki-mcp/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/arielbk/anki-mcp/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/arielbk/anki-mcp/compare/v1.3.0...v2.0.0
 [1.3.0]: https://github.com/arielbk/anki-mcp/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/arielbk/anki-mcp/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/arielbk/anki-mcp/compare/v0.7.0...v1.1.0
