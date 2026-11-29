@@ -55,7 +55,10 @@ function fakeAnki(
         }
         const value = p.newValues[0];
         if (typeof value !== 'number') {
-          return { result: [[false, "'str' object cannot be interpreted as an integer"]], error: null };
+          return {
+            result: [[false, "'str' object cannot be interpreted as an integer"]],
+            error: null,
+          };
         }
         store.get(p.card)!.due = value;
         return { result: [true], error: null };
