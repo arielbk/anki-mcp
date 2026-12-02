@@ -53,15 +53,16 @@ jobs:
             echo "No test suite configured; skipping."
           fi
 
-      - name: server.json version matches package.json
+      - name: server.json and plugin.json versions match package.json
         run: |
           node -e "
             const pkg = require('./package.json');
             const srv = require('./server.json');
-            const versions = [srv.version, ...(srv.packages ?? []).map((p) => p.version)];
+            const plugin = require('./.claude-plugin/plugin.json');
+            const versions = [srv.version, ...(srv.packages ?? []).map((p) => p.version), plugin.version];
             const bad = versions.filter((v) => v !== pkg.version);
             if (bad.length) {
-              console.error('server.json version(s) ' + bad.join(', ') + ' != package.json ' + pkg.version);
+              console.error('server.json/plugin.json version(s) ' + bad.join(', ') + ' != package.json ' + pkg.version);
               process.exit(1);
             }
           "

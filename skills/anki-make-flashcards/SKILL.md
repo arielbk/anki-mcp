@@ -14,7 +14,7 @@ months.
 Anki must be open with the AnkiConnect add-on (code `2055492159`).
 
 - If Anki MCP tools are available in this session (`manage_decks`, `manage_flashcards`, ...,
-  possibly prefixed like `mcp__anki__manage_decks`), call them directly.
+  with a prefix such as `mcp__anki__manage_decks` or, from the plugin, `mcp__plugin_anki_anki__manage_decks`), call them directly.
 - Otherwise run the same tools from the shell. Names and arguments are identical:
 
   ```sh

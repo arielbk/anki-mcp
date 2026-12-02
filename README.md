@@ -5,33 +5,13 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Glama score](https://glama.ai/mcp/servers/arielbk/anki-mcp/badges/score.svg)](https://glama.ai/mcp/servers/arielbk/anki-mcp)
 
-Agent skills and an [MCP](https://modelcontextprotocol.io) server for [Anki](https://apps.ankiweb.net/). Your agent can quiz you, turn your notes into cards, plan your studying toward a date, tell you what you keep getting wrong, and tidy up your decks, all against your real collection.
+An [MCP](https://modelcontextprotocol.io) server for [Anki](https://apps.ankiweb.net/), with optional skills that teach your agent good study workflows. Your agent can quiz you, turn your notes into cards, plan your studying toward a date, tell you what you keep getting wrong, and tidy up your decks, all against your real collection.
 
 ## Install
 
 You need Anki running with the [AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on (in Anki: **Tools → Add-ons → Get Add-ons…**, code `2055492159`, then restart Anki), and Node.js 20+.
 
-Then add the skills to your agent:
-
-```bash
-npx skills add arielbk/anki-mcp
-```
-
-[`skills`](https://skills.sh) installs them for Claude Code, Codex, Cursor and other agents that support [Agent Skills](https://agentskills.io). That's all you need: the skills run the tools through `npx @arielbk/anki-mcp@latest`, so there's no server to configure and you're always on the latest version.
-
-Start a new session, then ask _"what's due in Anki today?"_ to check it works.
-
-### Skills
-
-| Skill                  | Use it to                                                                                                                                                                  |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `anki-make-flashcards` | Turn a conversation, notes or a file into cards. It picks an existing deck or proposes one, follows card-writing best practices, and shows you the cards before importing. |
-| `anki-study-plan`      | Learn a deck by a date. It works out how many new cards a day you need, puts the topics you struggle with first, and checks in on how you're doing.                        |
-| `anki-quiz`            | Review cards in the chat. It asks, grades your answer honestly and records it in Anki, or runs a practice round that leaves your schedule alone.                           |
-
-### Or add the MCP server
-
-The skills work without it, but the MCP server gives your agent the tools natively (and is the only option for agents without a shell, like Claude Desktop). Skills use it automatically when it's there.
+Then add the server to your agent:
 
 ```bash
 npx add-mcp @arielbk/anki-mcp --name anki -g
@@ -53,6 +33,14 @@ Or with your agent's own CLI:
 claude mcp add --scope user anki -- npx -y @arielbk/anki-mcp
 codex mcp add anki -- npx -y @arielbk/anki-mcp
 ```
+
+On Claude Code you can install the server and the [skills](#skills) together as a plugin instead:
+
+```
+/plugin install anki --marketplace arielbk/anki-mcp
+```
+
+Start a new session, then ask _"what's due in Anki today?"_ to check it works.
 
 ## Things to try
 
@@ -81,16 +69,34 @@ Eight tools, each with a handful of operations:
 
 There's also a `writing_good_flashcards` prompt (card-writing guidelines based on Andy Matuschak's and SuperMemo's advice) and read-only `anki:///` resources.
 
-Every tool also runs from the shell, which is how the skills call them:
+Bulk operations take an Anki search query, so _"suspend everything in this deck"_ is one call however big the deck is, and they support `dryRun` so you can see what would change first.
+
+The full parameter reference is in [docs/tools.md](docs/tools.md). Upgrading from 1.x? Three tools were renamed; see the notes at the top of that page.
+
+## Skills
+
+The tools let your agent do things in Anki; the skills teach it how to do them well. Each one is a workflow with the judgment built in:
+
+| Skill                  | Use it to                                                                                                                                                                  |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `anki-make-flashcards` | Turn a conversation, notes or a file into cards. It picks an existing deck or proposes one, follows card-writing best practices, and shows you the cards before importing. |
+| `anki-study-plan`      | Learn a deck by a date. It works out how many new cards a day you need, puts the topics you struggle with first, and checks in on how you're doing.                        |
+| `anki-quiz`            | Review cards in the chat. It asks, grades your answer honestly and records it in Anki, or runs a practice round that leaves your schedule alone.                           |
+
+On Claude Code, the [plugin](#install) includes them. For Codex, Cursor and other agents that support [Agent Skills](https://agentskills.io):
+
+```bash
+npx skills add arielbk/anki-mcp
+```
+
+The skills use the MCP tools when the server is set up. Without it, they fall back to running the same tools from the shell, so they work on their own too:
 
 ```bash
 npx -y @arielbk/anki-mcp@latest call manage_decks '{"operation":"list"}'
 npx -y @arielbk/anki-mcp@latest tools manage_decks   # a tool's description and parameters
 ```
 
-Bulk operations take an Anki search query, so _"suspend everything in this deck"_ is one call however big the deck is, and they support `dryRun` so you can see what would change first.
-
-The full parameter reference is in [docs/tools.md](docs/tools.md). Upgrading from 1.x? Three tools were renamed; see the notes at the top of that page.
+See [the command line section](docs/tools.md#command-line) of the reference for details.
 
 ## Configuration
 
