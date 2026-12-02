@@ -7,6 +7,7 @@ import {
   reviewsByDay,
   troubleCards,
 } from '../analytics/scopes.js';
+import { dueCardIds, findDueCards } from '../utils/due.js';
 import { ankiClient } from '../utils/ankiClient.js';
 import {
   DEFAULT_CHUNK_SIZE,
@@ -584,8 +585,7 @@ export function registerConsolidatedTools(server: McpServer) {
             const foundCardIds = await ankiClient.card.findCards({ query });
 
             if (foundCardIds.length > 0) {
-              const dueStatus = await ankiClient.card.areDue({ cards: foundCardIds });
-              const dueCards = foundCardIds.filter((_, idx) => dueStatus[idx]);
+              const dueCards = await findDueCards(query);
               return {
                 content: [
                   {
@@ -632,14 +632,14 @@ export function registerConsolidatedTools(server: McpServer) {
             if (!cardIds || cardIds.length === 0) {
               throw new InputError('check_status requires cardIds');
             }
-            const [dueStatus, suspendedStatus] = await Promise.all([
-              ankiClient.card.areDue({ cards: cardIds }),
+            const [dueIds, suspendedStatus] = await Promise.all([
+              dueCardIds(cardIds),
               ankiClient.card.areSuspended({ cards: cardIds }),
             ]);
 
             const statusInfo = cardIds.map((id, idx) => ({
               cardId: id,
-              isDue: dueStatus[idx],
+              isDue: dueIds.has(id),
               isSuspended: suspendedStatus[idx],
             }));
 

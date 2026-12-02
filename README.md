@@ -5,13 +5,33 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Glama score](https://glama.ai/mcp/servers/arielbk/anki-mcp/badges/score.svg)](https://glama.ai/mcp/servers/arielbk/anki-mcp)
 
-An [MCP](https://modelcontextprotocol.io) server for [Anki](https://apps.ankiweb.net/). Your agent can quiz you, turn your notes into cards, tell you what you keep getting wrong, and tidy up your decks, all against your real collection.
+Agent skills and an [MCP](https://modelcontextprotocol.io) server for [Anki](https://apps.ankiweb.net/). Your agent can quiz you, turn your notes into cards, plan your studying toward a date, tell you what you keep getting wrong, and tidy up your decks, all against your real collection.
 
 ## Install
 
 You need Anki running with the [AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on (in Anki: **Tools → Add-ons → Get Add-ons…**, code `2055492159`, then restart Anki), and Node.js 20+.
 
-Then add the server to your agent:
+Then add the skills to your agent:
+
+```bash
+npx skills add arielbk/anki-mcp
+```
+
+[`skills`](https://skills.sh) installs them for Claude Code, Codex, Cursor and other agents that support [Agent Skills](https://agentskills.io). That's all you need: the skills run the tools through `npx @arielbk/anki-mcp@latest`, so there's no server to configure and you're always on the latest version.
+
+Start a new session, then ask _"what's due in Anki today?"_ to check it works.
+
+### Skills
+
+| Skill                  | Use it to                                                                                                                                                                  |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `anki-make-flashcards` | Turn a conversation, notes or a file into cards. It picks an existing deck or proposes one, follows card-writing best practices, and shows you the cards before importing. |
+| `anki-study-plan`      | Learn a deck by a date. It works out how many new cards a day you need, puts the topics you struggle with first, and checks in on how you're doing.                        |
+| `anki-quiz`            | Review cards in the chat. It asks, grades your answer honestly and records it in Anki, or runs a practice round that leaves your schedule alone.                           |
+
+### Or add the MCP server
+
+The skills work without it, but the MCP server gives your agent the tools natively (and is the only option for agents without a shell, like Claude Desktop). Skills use it automatically when it's there.
 
 ```bash
 npx add-mcp @arielbk/anki-mcp --name anki -g
@@ -34,14 +54,13 @@ claude mcp add --scope user anki -- npx -y @arielbk/anki-mcp
 codex mcp add anki -- npx -y @arielbk/anki-mcp
 ```
 
-Start a new session, then ask _"what's due in Anki today?"_ to check it works.
-
 ## Things to try
 
 - _"Quiz me on 10 cards from my Japanese deck."_
 - _"Turn this chapter into cards. Write them to a file first so I can check them."_
 - _"What have I been getting wrong this week?"_
-- _"I've got an exam on Friday. Put the cardiology cards first in my new queue."_
+- _"I've got an exam on January 10th and I'm struggling with cardiology. Make me a study plan."_
+- _"How am I doing with my Japanese deck?"_
 - _"Pause my Spanish deck for now."_
 - _"Give my interview prep deck its own limit of 15 new cards a day."_
 
@@ -62,6 +81,13 @@ Eight tools, each with a handful of operations:
 
 There's also a `writing_good_flashcards` prompt (card-writing guidelines based on Andy Matuschak's and SuperMemo's advice) and read-only `anki:///` resources.
 
+Every tool also runs from the shell, which is how the skills call them:
+
+```bash
+npx -y @arielbk/anki-mcp@latest call manage_decks '{"operation":"list"}'
+npx -y @arielbk/anki-mcp@latest tools manage_decks   # a tool's description and parameters
+```
+
 Bulk operations take an Anki search query, so _"suspend everything in this deck"_ is one call however big the deck is, and they support `dryRun` so you can see what would change first.
 
 The full parameter reference is in [docs/tools.md](docs/tools.md). Upgrading from 1.x? Three tools were renamed; see the notes at the top of that page.
@@ -79,7 +105,7 @@ The server uses stdio by default. For Streamable HTTP, run `npx @arielbk/anki-mc
 ## Troubleshooting
 
 - **"Couldn't reach AnkiConnect"**: Anki isn't running, or AnkiConnect isn't installed. Start Anki and try again. If a batch import was cut off, its result lists which notes were saved and which to resend.
-- **Tools don't show up**: most agents only load MCP servers when a session starts, so start a new one.
+- **Skills or tools don't show up**: most agents only load skills and MCP servers when a session starts, so start a new one.
 - **Something works in the Anki app but not here**: update AnkiConnect. Some features need version 25.2.25.0 or newer.
 
 ## Development
@@ -90,7 +116,10 @@ pnpm dev        # watch mode
 pnpm test       # AnkiConnect is mocked; tests never touch your collection
 pnpm typecheck && pnpm lint && pnpm format:check   # what CI runs
 pnpm build && pnpm inspect   # try the tools in the MCP Inspector
+node dist/index.js call manage_decks '{"operation":"list"}'   # or one call from the shell
 ```
+
+The skills live in [`skills/`](skills/). A test checks that every operation they mention exists, so renaming one fails CI until the skills are updated.
 
 Issues and PRs are welcome.
 

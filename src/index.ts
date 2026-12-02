@@ -1,5 +1,6 @@
 import { serveStdio, type StdioServerHandle } from '@modelcontextprotocol/server/stdio';
 import type { Server } from 'node:http';
+import { CLI_COMMANDS, runCli } from './cli.js';
 import { createHttpApp } from './http.js';
 import { createServer } from './server.js';
 
@@ -61,9 +62,17 @@ function main() {
   });
 }
 
-try {
-  main();
-} catch (error) {
-  console.error('Failed to start Anki MCP Server:', error);
-  process.exit(1);
+const cliArgs = process.argv.slice(2);
+if (cliArgs[0] !== undefined && CLI_COMMANDS.includes(cliArgs[0])) {
+  // One-shot CLI mode (call, tools, help, --version): no server is started.
+  void runCli(cliArgs).then((code) => {
+    process.exitCode = code;
+  });
+} else {
+  try {
+    main();
+  } catch (error) {
+    console.error('Failed to start Anki MCP Server:', error);
+    process.exit(1);
+  }
 }

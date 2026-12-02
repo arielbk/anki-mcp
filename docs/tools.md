@@ -8,6 +8,21 @@ Every tool except `get_media_file` takes an `operation` (or, for `get_analytics`
 >
 > **Upgrading from 0.5.x:** the separate `gui_*` tools were merged into `control_gui`. `gui_browse` is now `control_gui` with `operation: "browse"`, and so on.
 
+## Command line
+
+Every tool also runs as a one-shot command, without an MCP client. This is how the [skills](../skills/) call Anki:
+
+```bash
+npx -y @arielbk/anki-mcp@latest call <tool> '<json arguments>'
+npx -y @arielbk/anki-mcp@latest call <tool> - <<'EOF'   # read the arguments from stdin
+{"operation":"find","query":"deck:\"Spanish\" tag:verbs"}
+EOF
+npx -y @arielbk/anki-mcp@latest tools          # list the tools
+npx -y @arielbk/anki-mcp@latest tools <tool>   # a tool's description and JSON input schema
+```
+
+The arguments are the same JSON an MCP client would send, and the command runs the same server code in-process, so validation and results are identical. The result's text goes to stdout. A failed call (validation error, AnkiConnect unreachable, a tool error) prints its message to stderr and exits with 1; a usage error exits with 2. Images and audio from `get_media_file` are summarised rather than printed.
+
 ## Manage Flashcards (`manage_flashcards`)
 
 Create, update, delete, and search your flashcards. Perfect for content creation, bulk updates, and organization.
