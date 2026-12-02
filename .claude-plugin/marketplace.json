@@ -1,0 +1,15 @@
+{
+  "name": "anki-mcp",
+  "description": "Anki for AI agents: an MCP server and study skills.",
+  "owner": {
+    "name": "arielbk",
+    "url": "https://github.com/arielbk"
+  },
+  "plugins": [
+    {
+      "name": "anki",
+      "source": "./",
+      "description": "Anki MCP server plus skills for making flashcards, quizzing, and planning study toward a date."
+    }
+  ]
+}

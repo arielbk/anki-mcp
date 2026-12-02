@@ -10,7 +10,7 @@ Every tool except `get_media_file` takes an `operation` (or, for `get_analytics`
 
 ## Command line
 
-Every tool also runs as a one-shot command, without an MCP client. This is how the [skills](../skills/) call Anki:
+Every tool also runs as a one-shot command, without an MCP client. This is how the [skills](../skills/) call Anki when the MCP server isn't set up:
 
 ```bash
 npx -y @arielbk/anki-mcp@latest call <tool> '<json arguments>'

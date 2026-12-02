@@ -19,7 +19,7 @@ If the request mentions a date or a goal, plan. If it only asks how things are g
 Anki must be open with the AnkiConnect add-on (code `2055492159`).
 
 - If Anki MCP tools are available in this session (`manage_decks`, `get_analytics`, ...,
-  possibly prefixed like `mcp__anki__get_analytics`), call them directly.
+  with a prefix such as `mcp__anki__get_analytics` or, from the plugin, `mcp__plugin_anki_anki__get_analytics`), call them directly.
 - Otherwise run the same tools from the shell. Names and arguments are identical:
 
   ```sh
