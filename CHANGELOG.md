@@ -3,10 +3,22 @@
 All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/). When releasing, bump the version in
-both `package.json` and `server.json` (CI checks that they match), then publish a GitHub
+`package.json`, `server.json` and `.claude-plugin/plugin.json` (CI checks that they match), then publish a GitHub
 release for the `vX.Y.Z` tag: the Publish workflow ships it to npm and the MCP registry.
 
 ## [Unreleased]
+
+## [2.1.1] - 2026-12-02
+
+### Added
+
+- A Claude Code plugin that installs the MCP server and the skills together:
+  `/plugin install anki --marketplace arielbk/anki-mcp`.
+
+### Changed
+
+- The README leads with the MCP server again; the skills have their own section, with the
+  shell command as their fallback when the server isn't set up.
 
 ## [2.1.0] - 2026-12-02
 
@@ -266,7 +278,8 @@ release for the `vX.Y.Z` tag: the Publish workflow ships it to npm and the MCP r
 
 - Expanded server functionality and development tooling.
 
-[Unreleased]: https://github.com/arielbk/anki-mcp/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/arielbk/anki-mcp/compare/v2.1.1...HEAD
+[2.1.1]: https://github.com/arielbk/anki-mcp/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/arielbk/anki-mcp/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/arielbk/anki-mcp/compare/v1.3.0...v2.0.0
 [1.3.0]: https://github.com/arielbk/anki-mcp/compare/v1.2.0...v1.3.0

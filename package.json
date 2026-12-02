@@ -1,7 +1,7 @@
 {
   "name": "@arielbk/anki-mcp",
   "mcpName": "io.github.arielbk/anki-mcp",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Agent skills, CLI and MCP server for Anki: make flashcards, quiz, and plan your studying from any AI agent",
   "type": "module",
   "main": "dist/index.js",
