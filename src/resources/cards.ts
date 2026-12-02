@@ -1,5 +1,6 @@
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/server';
 import { ankiClient } from '../utils/ankiClient.js';
+import { dueCardIds } from '../utils/due.js';
 
 /**
  * Helper function to parse card IDs from URI path
@@ -102,10 +103,10 @@ export function registerCardResources(server: McpServer) {
       try {
         const cardIds = parseCardIds(uri);
 
-        const areDue = await ankiClient.card.areDue({ cards: cardIds });
-        const result = cardIds.map((cardId: number, index: number) => ({
+        const dueIds = await dueCardIds(cardIds);
+        const result = cardIds.map((cardId: number) => ({
           cardId,
-          isDue: areDue[index],
+          isDue: dueIds.has(cardId),
         }));
 
         return {
