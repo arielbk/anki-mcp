@@ -8,6 +8,26 @@ release for the `vX.Y.Z` tag: the Publish workflow ships it to npm and the MCP r
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-02
+
+### Added
+
+- Agent skills in `skills/`, installed with `npx skills add arielbk/anki-mcp`:
+  `anki-make-flashcards` (turn a conversation or notes into cards in the right deck, following
+  card-writing best practices), `anki-study-plan` (daily load and topic order to learn a deck by
+  a date, plus progress check-ins) and `anki-quiz` (review cards in the chat and record the
+  grades). They need no MCP setup: they call the tools through the new CLI, or use the MCP
+  tools when the server is configured.
+- A command line: `anki-mcp call <tool> '<json>'` runs one tool call in-process and prints the
+  result (`-` reads the arguments from stdin), and `anki-mcp tools [tool]` lists the tools or
+  shows one's description and input schema. Exit code 1 on a failed call, 2 on a usage error.
+
+### Fixed
+
+- `manage_scheduling` `find_due` and `check_status`, and the `anki:///cards/{ids}/due` resource,
+  counted every new card as due (AnkiConnect `areDue` compares a new card's queue position with
+  today). They now use Anki's `is:due` search, so they match Anki's own due counts.
+
 ## [2.0.0] - 2026-11-29
 
 ### Breaking
@@ -246,7 +266,8 @@ release for the `vX.Y.Z` tag: the Publish workflow ships it to npm and the MCP r
 
 - Expanded server functionality and development tooling.
 
-[Unreleased]: https://github.com/arielbk/anki-mcp/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/arielbk/anki-mcp/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/arielbk/anki-mcp/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/arielbk/anki-mcp/compare/v1.3.0...v2.0.0
 [1.3.0]: https://github.com/arielbk/anki-mcp/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/arielbk/anki-mcp/compare/v1.1.0...v1.2.0
