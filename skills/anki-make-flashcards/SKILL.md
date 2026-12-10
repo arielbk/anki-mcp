@@ -1,6 +1,6 @@
 ---
 name: anki-make-flashcards
-description: Turn material into well-written Anki flashcards and add them to the right deck. Use when the user says "make flashcards", "make cards from this", "add this to Anki", "I want to remember this", "turn this chapter/article/our conversation into cards", or asks to capture what they just learned. Picks an existing deck or proposes a new one, follows spaced-repetition card-writing rules, and shows the cards for review before importing.
+description: Turn material into well-written Anki flashcards and add them to the right deck. Use when the user says "make flashcards", "make cards from this", "add this to Anki", "I want to remember this", "turn this chapter/article/our conversation into cards", or asks to capture what they just learned. Also use before you draft or suggest any card yourself (for example offering cards after a quiz, a lesson or a debugging session), and when the user asks whether something is worth a card or whether drafted cards are good. Picks an existing deck or proposes a new one, follows spaced-repetition card-writing rules, and shows the cards for review before importing.
 ---
 
 # Make flashcards

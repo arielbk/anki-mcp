@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
   "name": "anki",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "description": "Anki MCP server plus skills for making flashcards, quizzing, and planning study toward a date. Needs Anki running with AnkiConnect.",
   "author": { "name": "arielbk", "url": "https://github.com/arielbk" },
   "homepage": "https://github.com/arielbk/anki-mcp",

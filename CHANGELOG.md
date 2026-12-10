@@ -8,6 +8,16 @@ release for the `vX.Y.Z` tag: the Publish workflow ships it to npm and the MCP r
 
 ## [Unreleased]
 
+## [2.1.2] - 2026-12-10
+
+### Fixed
+
+- Agents now get the card-writing rules when they write cards on their own initiative. The
+  `anki-make-flashcards` skill also triggers when the agent offers cards itself (after a quiz,
+  lesson or debugging session) or the user asks whether something is worth a card, and
+  `manage_flashcards` states the core rules in its description instead of only pointing to the
+  `writing_good_flashcards` prompt, which agents can't fetch themselves.
+
 ## [2.1.1] - 2026-12-02
 
 ### Added
@@ -278,7 +288,8 @@ release for the `vX.Y.Z` tag: the Publish workflow ships it to npm and the MCP r
 
 - Expanded server functionality and development tooling.
 
-[Unreleased]: https://github.com/arielbk/anki-mcp/compare/v2.1.1...HEAD
+[Unreleased]: https://github.com/arielbk/anki-mcp/compare/v2.1.2...HEAD
+[2.1.2]: https://github.com/arielbk/anki-mcp/compare/v2.1.1...v2.1.2
 [2.1.1]: https://github.com/arielbk/anki-mcp/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/arielbk/anki-mcp/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/arielbk/anki-mcp/compare/v1.3.0...v2.0.0
