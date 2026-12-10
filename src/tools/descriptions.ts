@@ -31,7 +31,7 @@ export const DESTRUCTIVE_WRITE_OPEN_WORLD: ToolAnnotations = {
 };
 
 export const DESCRIPTIONS = {
-  manage_flashcards: `Create, search, inspect, edit, tag and delete Anki notes (flashcards) in the local collection via AnkiConnect. Use this for card content; use manage_decks for deck structure/limits, manage_models for note-type fields and templates, and manage_scheduling for review state (due cards, answering, suspend/unsuspend). For guidance on writing effective cards, use the "${FLASHCARD_PROMPT_NAME}" prompt.
+  manage_flashcards: `Create, search, inspect, edit, tag and delete Anki notes (flashcards) in the local collection via AnkiConnect. Use this for card content; use manage_decks for deck structure/limits, manage_models for note-type fields and templates, and manage_scheduling for review state (due cards, answering, suspend/unsuspend). Before writing cards, follow the card-writing rules: one small fact per card with one right answer; no yes/no questions or "list all the..." cards (split them); prefix the topic when the question would be ambiguous out of context; show the cards to the user for review before creating them. The full guidelines are in the "${FLASHCARD_PROMPT_NAME}" prompt (and the anki-make-flashcards skill, if installed).
 
 Operations (set \`operation\`, then the listed parameters):
 - create: add one note. Needs deckName, modelName, fields; optional tags, allowDuplicate, duplicateScope. Writes immediately.
